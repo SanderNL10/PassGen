@@ -5,169 +5,394 @@ mod storage;
 #[cfg(windows)]
 mod win_app;
 
-use generator::{GeneratedPassword, PasswordOptions, generate};
-use serde::{Deserialize, Serialize};
+#[allow(
+    clippy::all,
+    clippy::pedantic,
+    clippy::nursery,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    warnings
+)]
+mod ui_gen {
+    slint::include_modules!();
+}
+
+use generator::{GeneratedPassword, PasswordOptions, Strength, generate};
+use slint::{ComponentHandle, ModelRc, PhysicalPosition, SharedString, Timer, TimerMode, VecModel};
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::error::Error;
-use std::sync::{Arc, Mutex};
-use tao::{
-    dpi::LogicalSize,
-    event::{Event, WindowEvent},
-    event_loop::{ControlFlow, EventLoopBuilder},
-    window::WindowBuilder,
-};
-use wry::{WebContext, WebViewBuilder};
+use std::rc::Rc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use ui_gen::{CharCell, HistoryRow, MainWindow};
 
-const UI_HTML: &str = include_str!("../ui/app.html");
 const MAX_HISTORY: usize = 50;
 
-#[derive(Debug, Deserialize)]
-#[serde(tag = "cmd", rename_all = "camelCase")]
-enum IpcCommand {
-    Init,
-    Generate {
-        options: PasswordOptions,
-        #[serde(default)]
-        record_previous: bool,
-        #[serde(default)]
-        timestamp: String,
-    },
-    Copy {
-        text: String,
-        #[serde(default)]
-        source: Option<String>,
-    },
-    ClearHistory,
-    WindowDrag,
-    WindowMinimize,
-    WindowClose,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct HistoryEntry {
+#[derive(Debug, Clone)]
+struct HistoryItem {
     value: String,
-    length: usize,
     entropy_bits: u32,
     timestamp: String,
+    copied: bool,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct InitPayload {
+struct AppController {
     options: PasswordOptions,
-    password: GeneratedPassword,
-    history: Vec<HistoryEntry>,
-    version: &'static str,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct GeneratePayload {
-    password: GeneratedPassword,
-    history: Vec<HistoryEntry>,
-}
-
-#[derive(Default)]
-struct AppState {
     current: Option<GeneratedPassword>,
     current_timestamp: String,
-    history: VecDeque<HistoryEntry>,
+    history: VecDeque<HistoryItem>,
 }
 
-impl AppState {
-    fn push_history(&mut self, pw: &GeneratedPassword, timestamp: String) {
-        if self.history.front().is_some_and(|e| e.value == pw.value) {
+impl AppController {
+    const fn new(options: PasswordOptions) -> Self {
+        Self {
+            options,
+            current: None,
+            current_timestamp: String::new(),
+            history: VecDeque::new(),
+        }
+    }
+
+    fn regenerate(
+        &mut self,
+        record_previous: bool,
+        timestamp: String,
+    ) -> Option<GeneratedPassword> {
+        let next = generate(self.options).ok()?;
+        if record_previous && let Some(prev) = self.current.take() {
+            let prev_ts = if self.current_timestamp.is_empty() {
+                timestamp.clone()
+            } else {
+                self.current_timestamp.clone()
+            };
+            if self.history.front().is_none_or(|h| h.value != prev.value) {
+                self.history.push_front(HistoryItem {
+                    value: prev.value,
+                    entropy_bits: prev.entropy_bits,
+                    timestamp: prev_ts,
+                    copied: false,
+                });
+                while self.history.len() > MAX_HISTORY {
+                    self.history.pop_back();
+                }
+            }
+        }
+        self.current = Some(next.clone());
+        self.current_timestamp = timestamp;
+        Some(next)
+    }
+
+    fn toggle_option(&mut self, key: &str) -> bool {
+        let active_charsets = usize::from(self.options.lowercase)
+            + usize::from(self.options.uppercase)
+            + usize::from(self.options.digits)
+            + usize::from(self.options.symbols);
+
+        match key {
+            "lowercase" => {
+                if self.options.lowercase && active_charsets <= 1 {
+                    return false;
+                }
+                self.options.lowercase = !self.options.lowercase;
+            }
+            "uppercase" => {
+                if self.options.uppercase && active_charsets <= 1 {
+                    return false;
+                }
+                self.options.uppercase = !self.options.uppercase;
+            }
+            "digits" => {
+                if self.options.digits && active_charsets <= 1 {
+                    return false;
+                }
+                self.options.digits = !self.options.digits;
+            }
+            "symbols" => {
+                if self.options.symbols && active_charsets <= 1 {
+                    return false;
+                }
+                self.options.symbols = !self.options.symbols;
+            }
+            "excludeAmbiguous" => {
+                self.options.exclude_ambiguous = !self.options.exclude_ambiguous;
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn clear_history(&mut self) {
+        self.history.clear();
+    }
+}
+
+fn format_timestamp() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let day_secs = secs % 86_400;
+    let hours = day_secs / 3_600;
+    let mins = (day_secs % 3_600) / 60;
+    let rem = day_secs % 60;
+    format!("{hours:02}:{mins:02}:{rem:02}")
+}
+
+const fn strength_level(strength: Strength) -> i32 {
+    match strength {
+        Strength::Weak => 1,
+        Strength::Fair => 2,
+        Strength::Strong => 3,
+        Strength::Maximum => 4,
+    }
+}
+
+const fn strength_label(strength: Strength) -> &'static str {
+    match strength {
+        Strength::Weak => "Weak",
+        Strength::Fair => "Fair",
+        Strength::Strong => "Strong",
+        Strength::Maximum => "Maximum",
+    }
+}
+
+fn build_char_cells(value: &str) -> ModelRc<CharCell> {
+    let cells: Vec<CharCell> = value
+        .chars()
+        .map(|c| {
+            let kind = if c.is_ascii_digit() {
+                1
+            } else if c.is_ascii_alphabetic() {
+                0
+            } else {
+                2
+            };
+            CharCell {
+                ch: SharedString::from(c.to_string()),
+                kind,
+            }
+        })
+        .collect();
+    ModelRc::new(VecModel::from(cells))
+}
+
+fn sync_history_ui(ui: &MainWindow, ctrl: &AppController) {
+    let rows: Vec<HistoryRow> = ctrl
+        .history
+        .iter()
+        .map(|h| HistoryRow {
+            value: SharedString::from(h.value.as_str()),
+            entropy_label: SharedString::from(format!("{} bits", h.entropy_bits)),
+            timestamp: SharedString::from(h.timestamp.as_str()),
+            copied: h.copied,
+        })
+        .collect();
+    ui.set_history_count(i32::try_from(rows.len()).unwrap_or(0));
+    ui.set_history_items(ModelRc::new(VecModel::from(rows)));
+}
+
+fn sync_all_ui(ui: &MainWindow, ctrl: &AppController) {
+    let opts = ctrl.options;
+    ui.set_length_val(i32::try_from(opts.length).unwrap_or(16));
+    ui.set_opt_lower(opts.lowercase);
+    ui.set_opt_digits(opts.digits);
+    ui.set_opt_upper(opts.uppercase);
+    ui.set_opt_symbols(opts.symbols);
+    ui.set_opt_no_ambiguous(opts.exclude_ambiguous);
+
+    if let Some(pw) = &ctrl.current {
+        ui.set_password_text(SharedString::from(pw.value.as_str()));
+        let colored = pw.value.len() <= 28;
+        ui.set_use_colored_chars(colored);
+        if colored {
+            ui.set_password_chars(build_char_cells(&pw.value));
+        }
+        ui.set_strength_level(strength_level(pw.strength));
+        ui.set_entropy_sub(SharedString::from(format!(
+            "{} bits · {} · {} chars",
+            pw.entropy_bits,
+            strength_label(pw.strength),
+            pw.value.len()
+        )));
+    }
+
+    sync_history_ui(ui, ctrl);
+}
+
+fn copy_to_clipboard(text: &str) -> bool {
+    arboard::Clipboard::new()
+        .and_then(|mut cb| cb.set_text(text.to_owned()))
+        .is_ok()
+}
+
+fn wire_titlebar_callbacks(ui: &MainWindow) {
+    let uw = ui.as_weak();
+    ui.on_window_drag(move |dx, dy| {
+        if let Some(u) = uw.upgrade() {
+            let pos = u.window().position();
+            let sf = u.window().scale_factor();
+            #[allow(clippy::cast_possible_truncation)]
+            let nx = pos.x + (dx * sf).round() as i32;
+            #[allow(clippy::cast_possible_truncation)]
+            let ny = pos.y + (dy * sf).round() as i32;
+            u.window().set_position(PhysicalPosition::new(nx, ny));
+        }
+    });
+
+    let uw = ui.as_weak();
+    ui.on_window_minimize(move || {
+        if let Some(u) = uw.upgrade() {
+            u.window().set_minimized(true);
+        }
+    });
+
+    let uw = ui.as_weak();
+    ui.on_window_close(move || {
+        if let Some(u) = uw.upgrade() {
+            let _ = u.hide();
+        }
+    });
+}
+
+fn wire_generator_callbacks(
+    ui: &MainWindow,
+    ctrl: &Rc<RefCell<AppController>>,
+    copy_reset_timer: &Rc<Timer>,
+) {
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_regenerate(move || {
+        let mut state = c.borrow_mut();
+        let _ = state.regenerate(true, format_timestamp());
+        if let Some(u) = uw.upgrade() {
+            sync_all_ui(&u, &state);
+        }
+    });
+
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    let timer = Rc::clone(copy_reset_timer);
+    ui.on_copy_current(move || {
+        let text = c
+            .borrow()
+            .current
+            .as_ref()
+            .map_or_default(|p| p.value.clone());
+        if !text.is_empty() && copy_to_clipboard(&text) {
+            if let Some(u) = uw.upgrade() {
+                u.set_copied_main(true);
+            }
+            let uw2 = uw.clone();
+            timer.start(
+                TimerMode::SingleShot,
+                Duration::from_millis(1400),
+                move || {
+                    if let Some(u) = uw2.upgrade() {
+                        u.set_copied_main(false);
+                    }
+                },
+            );
+        }
+    });
+
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_set_length_preset(move |len| {
+        let mut state = c.borrow_mut();
+        state.options.length = usize::try_from(len).unwrap_or(16);
+        storage::save(state.options);
+        let _ = state.regenerate(true, format_timestamp());
+        if let Some(u) = uw.upgrade() {
+            sync_all_ui(&u, &state);
+        }
+    });
+
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_set_length_slide(move |len| {
+        let mut state = c.borrow_mut();
+        let new_len = usize::try_from(len).unwrap_or(16);
+        if state.options.length == new_len {
             return;
         }
-        self.history.push_front(HistoryEntry {
-            value: pw.value.clone(),
-            length: pw.value.len(),
-            entropy_bits: pw.entropy_bits,
-            timestamp,
-        });
-        while self.history.len() > MAX_HISTORY {
-            self.history.pop_back();
+        state.options.length = new_len;
+        storage::save(state.options);
+        let _ = state.regenerate(false, format_timestamp());
+        if let Some(u) = uw.upgrade() {
+            sync_all_ui(&u, &state);
         }
-    }
+    });
 
-    fn history_vec(&self) -> Vec<HistoryEntry> {
-        self.history.iter().cloned().collect()
-    }
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_toggle_option(move |opt| {
+        let mut state = c.borrow_mut();
+        if !state.toggle_option(opt.as_str()) {
+            return;
+        }
+        storage::save(state.options);
+        let _ = state.regenerate(true, format_timestamp());
+        if let Some(u) = uw.upgrade() {
+            sync_all_ui(&u, &state);
+        }
+    });
 }
 
-enum UserEvent {
-    EvalJs(String),
-    DragWindow,
-    MinimizeWindow,
-    CloseWindow,
-}
-
-fn handle_ipc(raw: &str, state: &Arc<Mutex<AppState>>) -> Option<UserEvent> {
-    let cmd: IpcCommand = serde_json::from_str(raw).ok()?;
-    match cmd {
-        IpcCommand::WindowDrag => Some(UserEvent::DragWindow),
-        IpcCommand::WindowMinimize => Some(UserEvent::MinimizeWindow),
-        IpcCommand::WindowClose => Some(UserEvent::CloseWindow),
-        IpcCommand::Init => {
-            let options = storage::load();
-            let password = generate(options).ok()?;
-            let history = {
-                let mut guard = state.lock().ok()?;
-                guard.current = Some(password.clone());
-                "Just now".clone_into(&mut guard.current_timestamp);
-                guard.history_vec()
-            };
-            let payload = InitPayload {
-                options,
-                password,
-                history,
-                version: env!("CARGO_PKG_VERSION"),
-            };
-            let json = serde_json::to_string(&payload).ok()?;
-            Some(UserEvent::EvalJs(format!("window.__onInit({json});")))
-        }
-        IpcCommand::Generate {
-            options,
-            record_previous,
-            timestamp,
-        } => {
-            storage::save(options);
-            let password = generate(options).ok()?;
-            let history = {
-                let mut guard = state.lock().ok()?;
-                if record_previous && let Some(prev) = guard.current.clone() {
-                    let prev_ts = if guard.current_timestamp.is_empty() {
-                        timestamp.clone()
-                    } else {
-                        guard.current_timestamp.clone()
-                    };
-                    guard.push_history(&prev, prev_ts);
-                }
-                guard.current = Some(password.clone());
-                guard.current_timestamp = timestamp;
-                guard.history_vec()
-            };
-            let payload = GeneratePayload { password, history };
-            let json = serde_json::to_string(&payload).ok()?;
-            Some(UserEvent::EvalJs(format!("window.__onGenerated({json});")))
-        }
-        IpcCommand::Copy { text, source } => {
-            let ok = arboard::Clipboard::new()
-                .and_then(|mut cb| cb.set_text(text))
-                .is_ok();
-            let src_json = serde_json::to_string(&source).ok()?;
-            Some(UserEvent::EvalJs(format!(
-                "window.__onCopied({ok}, {src_json});"
-            )))
-        }
-        IpcCommand::ClearHistory => {
-            if let Ok(mut guard) = state.lock() {
-                guard.history.clear();
+fn wire_history_callbacks(
+    ui: &MainWindow,
+    ctrl: &Rc<RefCell<AppController>>,
+    hist_reset_timer: &Rc<Timer>,
+) {
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    let timer = Rc::clone(hist_reset_timer);
+    ui.on_copy_history_row(move |idx| {
+        let Ok(index) = usize::try_from(idx) else {
+            return;
+        };
+        let mut state = c.borrow_mut();
+        let Some(val) = state.history.get(index).map(|h| h.value.clone()) else {
+            return;
+        };
+        if copy_to_clipboard(&val) {
+            for item in &mut state.history {
+                item.copied = false;
             }
-            Some(UserEvent::EvalJs("window.__onHistory([]);".to_owned()))
+            if let Some(item) = state.history.get_mut(index) {
+                item.copied = true;
+            }
+            if let Some(u) = uw.upgrade() {
+                sync_history_ui(&u, &state);
+            }
+            drop(state);
+
+            let uw2 = uw.clone();
+            let c2 = Rc::clone(&c);
+            timer.start(
+                TimerMode::SingleShot,
+                Duration::from_millis(1200),
+                move || {
+                    let mut st = c2.borrow_mut();
+                    for item in &mut st.history {
+                        item.copied = false;
+                    }
+                    if let Some(u) = uw2.upgrade() {
+                        sync_history_ui(&u, &st);
+                    }
+                },
+            );
         }
-    }
+    });
+
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_clear_history(move || {
+        let mut state = c.borrow_mut();
+        state.clear_history();
+        if let Some(u) = uw.upgrade() {
+            sync_history_ui(&u, &state);
+        }
+    });
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -185,63 +410,69 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
 
-    let state = Arc::new(Mutex::new(AppState::default()));
-    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
-    let proxy = event_loop.create_proxy();
+    let ui = MainWindow::new()?;
+    ui.set_version_label(SharedString::from(format!(
+        "v{}",
+        env!("CARGO_PKG_VERSION")
+    )));
 
-    let window = WindowBuilder::new()
-        .with_title("Passgen")
-        .with_decorations(false)
-        .with_inner_size(LogicalSize::new(680.0, 548.0))
-        .with_min_inner_size(LogicalSize::new(620.0, 520.0))
-        .with_resizable(false)
-        .build(&event_loop)?;
+    let ctrl = Rc::new(RefCell::new(AppController::new(storage::load())));
+    {
+        let mut c = ctrl.borrow_mut();
+        let _ = c.regenerate(false, "Just now".to_owned());
+        sync_all_ui(&ui, &c);
+    }
+
+    let copy_reset_timer = Rc::new(Timer::default());
+    let hist_reset_timer = Rc::new(Timer::default());
+    wire_titlebar_callbacks(&ui);
+    wire_generator_callbacks(&ui, &ctrl, &copy_reset_timer);
+    wire_history_callbacks(&ui, &ctrl, &hist_reset_timer);
 
     #[cfg(windows)]
-    win_app::apply_frameless_chrome(&window);
+    let chrome_timer = {
+        let t = Timer::default();
+        t.start(TimerMode::SingleShot, Duration::from_millis(40), || {
+            win_app::apply_rounded_corners_to_own_windows();
+        });
+        t
+    };
+    #[cfg(windows)]
+    let _keep_chrome_timer = chrome_timer;
 
-    let mut web_context = std::env::var_os("LOCALAPPDATA")
-        .map(|base| {
-            std::path::PathBuf::from(base)
-                .join("Passgen")
-                .join("WebView2")
-        })
-        .map(|dir| WebContext::new(Some(dir)));
+    ui.run()?;
+    Ok(())
+}
 
-    let builder = web_context
-        .as_mut()
-        .map_or_else(WebViewBuilder::new, WebViewBuilder::with_web_context);
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    let webview = builder
-        .with_html(UI_HTML)
-        .with_background_color((11, 11, 13, 255))
-        .with_ipc_handler(move |req| {
-            if let Some(ev) = handle_ipc(req.body(), &state) {
-                let _ = proxy.send_event(ev);
-            }
-        })
-        .build(&window)?;
+    #[test]
+    fn controller_records_history_and_clears() {
+        let mut ctrl = AppController::new(PasswordOptions::default());
+        let first = ctrl.regenerate(false, "00:00:01".to_owned());
+        assert!(first.is_some());
+        assert!(ctrl.history.is_empty());
 
-    event_loop.run(move |event, _, control_flow| {
-        *control_flow = ControlFlow::Wait;
-        match event {
-            Event::WindowEvent {
-                event: WindowEvent::CloseRequested,
-                ..
-            }
-            | Event::UserEvent(UserEvent::CloseWindow) => {
-                *control_flow = ControlFlow::Exit;
-            }
-            Event::UserEvent(UserEvent::DragWindow) => {
-                let _ = window.drag_window();
-            }
-            Event::UserEvent(UserEvent::MinimizeWindow) => {
-                window.set_minimized(true);
-            }
-            Event::UserEvent(UserEvent::EvalJs(script)) => {
-                let _ = webview.evaluate_script(&script);
-            }
-            _ => {}
-        }
-    });
+        let second = ctrl.regenerate(true, "00:00:02".to_owned());
+        assert!(second.is_some());
+        assert_eq!(ctrl.history.len(), 1);
+        assert_eq!(
+            ctrl.history.front().map(|h| h.value.as_str()),
+            first.as_ref().map(|p| p.value.as_str())
+        );
+
+        ctrl.clear_history();
+        assert!(ctrl.history.is_empty());
+    }
+
+    #[test]
+    fn controller_prevents_disabling_last_charset() {
+        let mut ctrl = AppController::new(PasswordOptions::default());
+        assert!(ctrl.toggle_option("digits"));
+        assert!(!ctrl.options.digits);
+        assert!(!ctrl.toggle_option("lowercase"));
+        assert!(ctrl.options.lowercase);
+    }
 }

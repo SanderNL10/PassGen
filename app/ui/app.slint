@@ -1,0 +1,967 @@
+import { ScrollView } from "std-widgets.slint";
+
+export struct CharCell {
+    ch: string,
+    kind: int, // 0 = letter, 1 = digit, 2 = symbol
+}
+
+export struct HistoryRow {
+    value: string,
+    entropy-label: string,
+    timestamp: string,
+    copied: bool,
+}
+
+global Theme {
+    out property <color> bg-sidebar: #0b0b0d;
+    out property <color> bg-main: #101012;
+    out property <color> surface: #151518;
+    out property <color> well: #0c0c0e;
+    out property <color> raised: #1e1e22;
+    out property <color> raised-hover: #26262b;
+    out property <color> hairline: #f5f5f714;
+    out property <color> hairline-strong: #f5f5f729;
+    out property <color> text-primary: #f5f5f7;
+    out property <color> text-secondary: #9b9ba3;
+    out property <color> text-muted: #787880;
+    out property <color> digit: #7dd3c0;
+    out property <color> symbol: #d8ad6c;
+    out property <color> ok: #4cc38a;
+    out property <color> warn: #e5a93c;
+    out property <color> bad: #e5484d;
+    out property <color> close-hover: #c42b1c;
+}
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <string> badge: "";
+    in property <bool> active: false;
+    in property <bool> is-history: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: 8px;
+    background: active ? Theme.raised : ta.has-hover ? #f5f5f70d : transparent;
+
+    if active : Rectangle {
+        x: 0px;
+        y: 8px;
+        width: 3px;
+        height: parent.height - 16px;
+        border-radius: 2px;
+        background: Theme.text-primary;
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+
+            // Minimal geometric icon (key for Generator, clock for History)
+            Rectangle {
+                width: 16px;
+                height: 36px;
+                if !is-history : Path {
+                    width: 15px;
+                    height: 15px;
+                    x: 0.5px;
+                    y: 10.5px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    stroke: active ? Theme.text-primary : Theme.text-secondary;
+                    stroke-width: 1.7px;
+                    commands: "M 7.5 11 A 4.5 4.5 0 1 0 7.5 20 A 4.5 4.5 0 1 0 7.5 11 Z M 11 12.5 L 20.5 3 M 16 7.5 L 19 10.5 M 18.5 5 L 21 7.5";
+                }
+                if is-history : Path {
+                    width: 15px;
+                    height: 15px;
+                    x: 0.5px;
+                    y: 10.5px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    stroke: active ? Theme.text-primary : Theme.text-secondary;
+                    stroke-width: 1.7px;
+                    commands: "M 3 12 A 9 9 0 1 0 12 3 A 9 9 0 0 0 5.3 6 L 3 8 M 3 3 L 3 8 L 8 8 M 12 7 L 12 12 L 15.5 14";
+                }
+            }
+
+            Text {
+                text: root.label;
+                font-size: 13px;
+                font-weight: 500;
+                color: active ? Theme.text-primary : Theme.text-secondary;
+                vertical-alignment: center;
+            }
+        }
+
+        if badge != "" : Text {
+            text: root.badge;
+            font-family: "Cascadia Mono";
+            font-size: 11px;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component PresetBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 28px;
+    min-width: 38px;
+    border-radius: 6px;
+    background: active ? Theme.text-primary : ta.has-hover ? #f5f5f70f : transparent;
+
+    Text {
+        text: root.label;
+        font-family: "Cascadia Mono";
+        font-size: 12px;
+        font-weight: 500;
+        color: active ? Theme.bg-sidebar : ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component OptionToggle inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> on: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: on ? Theme.hairline-strong : ta.has-hover ? Theme.hairline-strong : Theme.hairline;
+    background: on ? Theme.raised : Theme.well;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                y: 15px;
+                border-radius: 3px;
+                background: on ? Theme.text-primary : #f5f5f729;
+            }
+
+            Text {
+                text: root.label;
+                font-size: 13px;
+                font-weight: 400;
+                color: on ? Theme.text-primary : ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: root.hint;
+            font-family: "Cascadia Mono";
+            font-size: 12px;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ActionBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> copied: false;
+    in property <bool> ghost: false;
+    in property <bool> disabled: false;
+    callback clicked();
+
+    height: ghost ? 32px : 36px;
+    min-width: primary ? 108px : ghost ? 76px : 112px;
+    border-radius: 8px;
+    border-width: (primary || copied) ? 0px : 1px;
+    border-color: ta.has-hover ? Theme.hairline-strong : Theme.hairline;
+    opacity: disabled ? 0.35 : 1.0;
+    background: copied ? Theme.ok
+        : primary ? (ta.pressed ? #d8d8dc : ta.has-hover ? #ffffff : Theme.text-primary)
+        : ghost ? (ta.has-hover ? Theme.raised : transparent)
+        : (ta.pressed ? #19191d : ta.has-hover ? Theme.raised-hover : Theme.raised);
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-size: 13px;
+            font-weight: 500;
+            color: copied ? #06140d : primary ? Theme.bg-sidebar : Theme.text-primary;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: !root.disabled;
+        mouse-cursor: root.disabled ? default : pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component LengthSlider inherits Rectangle {
+    in property <int> min-val: 8;
+    in property <int> max-val: 64;
+    in-out property <int> value: 16;
+    callback changed(int);
+
+    height: 22px;
+    background: transparent;
+
+    property <float> ratio: clamp((root.value - root.min-val) / (root.max-val - root.min-val), 0.0, 1.0);
+
+    // Track
+    Rectangle {
+        y: (parent.height - 4px) / 2;
+        width: parent.width;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.raised-hover;
+
+        // Filled track
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width * root.ratio;
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.text-secondary;
+        }
+    }
+
+    // Thumb
+    Rectangle {
+        x: (parent.width - 16px) * root.ratio;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Theme.text-primary;
+        border-width: 2px;
+        border-color: Theme.bg-sidebar;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        function update-from-x(px: length) {
+            if (root.width > 16px) {
+                root.value = clamp(
+                    round(((px - 8px) / (root.width - 16px)) * (root.max-val - root.min-val)) + root.min-val,
+                    root.min-val,
+                    root.max-val
+                );
+                root.changed(root.value);
+            }
+        }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                update-from-x(self.mouse-x);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                update-from-x(self.mouse-x);
+            }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "Passgen";
+    icon: @image-url("../assets/passgen_icon.png");
+    no-frame: true;
+    width: 680px;
+    height: 568px;
+    background: Theme.bg-main;
+    default-font-family: "Segoe UI";
+
+    // State bound from Rust
+    in-out property <int> active-tab: 0; // 0 = Generator, 1 = History
+    in-out property <string> password-text: "";
+    in-out property <[CharCell]> password-chars: [];
+    in-out property <bool> use-colored-chars: true;
+    in-out property <string> entropy-sub: "83 bits · Strong · 16 chars";
+    in-out property <int> strength-level: 3; // 1..4
+    in-out property <int> length-val: 16;
+    in-out property <bool> opt-lower: true;
+    in-out property <bool> opt-digits: true;
+    in-out property <bool> opt-upper: false;
+    in-out property <bool> opt-symbols: false;
+    in-out property <bool> opt-no-ambiguous: false;
+    in-out property <bool> copied-main: false;
+    in-out property <string> version-label: "v0.3.0";
+    in-out property <[HistoryRow]> history-items: [];
+    in-out property <int> history-count: 0;
+
+    // Callbacks handled by Rust
+    callback window-drag(length, length);
+    callback window-minimize();
+    callback window-close();
+    callback regenerate();
+    callback copy-current();
+    callback set-length-preset(int);
+    callback set-length-slide(int);
+    callback toggle-option(string);
+    callback copy-history-row(int);
+    callback clear-history();
+
+    property <color> strength-color: strength-level <= 1 ? Theme.bad
+        : strength-level == 2 ? Theme.warn
+        : Theme.ok;
+
+    // Root FocusScope for standard Ctrl+C keyboard copy (no single-key shortcuts)
+    key-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(event) => {
+            if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && (event.text == "c" || event.text == "C")) {
+                root.copy-current();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: Theme.bg-main;
+        border-width: 1px;
+        border-color: Theme.hairline;
+
+        VerticalLayout {
+            // Custom frameless titlebar
+            Rectangle {
+                height: 40px;
+                background: Theme.bg-sidebar;
+
+                // Draggable surface
+                drag-area := TouchArea {
+                    width: parent.width - 88px;
+                    height: parent.height;
+                    x: 0px;
+                    property <length> press-x;
+                    property <length> press-y;
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                            self.press-x = self.mouse-x;
+                            self.press-y = self.mouse-y;
+                        }
+                    }
+                    moved => {
+                        if (self.pressed) {
+                            root.window-drag(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: 14px;
+                    alignment: space-between;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        Image {
+                            source: @image-url("../assets/passgen_icon.png");
+                            width: 16px;
+                            height: 16px;
+                            y: 12px;
+                        }
+
+                        Text {
+                            text: "Passgen";
+                            font-size: 13px;
+                            font-weight: 500;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        // Minimize
+                        Rectangle {
+                            width: 44px;
+                            height: 40px;
+                            background: min-ta.has-hover ? #f5f5f714 : transparent;
+                            Path {
+                                width: 12px;
+                                height: 12px;
+                                x: 16px;
+                                y: 14px;
+                                viewbox-width: 12;
+                                viewbox-height: 12;
+                                stroke: min-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+                                stroke-width: 1.25px;
+                                commands: "M 2 6 L 10 6";
+                            }
+                            min-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.window-minimize(); }
+                            }
+                        }
+
+                        // Close
+                        Rectangle {
+                            width: 44px;
+                            height: 40px;
+                            background: close-ta.has-hover ? Theme.close-hover : transparent;
+                            Path {
+                                width: 12px;
+                                height: 12px;
+                                x: 16px;
+                                y: 14px;
+                                viewbox-width: 12;
+                                viewbox-height: 12;
+                                stroke: close-ta.has-hover ? #ffffff : Theme.text-secondary;
+                                stroke-width: 1.25px;
+                                commands: "M 2.5 2.5 L 9.5 9.5 M 9.5 2.5 L 2.5 9.5";
+                            }
+                            close-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.window-close(); }
+                            }
+                        }
+                    }
+                }
+
+                // Bottom hairline
+                Rectangle {
+                    y: parent.height - 1px;
+                    width: parent.width;
+                    height: 1px;
+                    background: Theme.hairline;
+                }
+            }
+
+            // Main shell
+            HorizontalLayout {
+                vertical-stretch: 1;
+
+                // Sidebar
+                Rectangle {
+                    width: 164px;
+                    background: Theme.bg-sidebar;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            spacing: 4px;
+
+                            NavItem {
+                                label: "Generator";
+                                active: root.active-tab == 0;
+                                is-history: false;
+                                clicked => { root.active-tab = 0; }
+                            }
+
+                            NavItem {
+                                label: "History";
+                                badge: root.history-count;
+                                active: root.active-tab == 1;
+                                is-history: true;
+                                clicked => { root.active-tab = 1; }
+                            }
+                        }
+
+                        // Sidebar footer
+                        VerticalLayout {
+                            spacing: 4px;
+
+                            Rectangle {
+                                height: 1px;
+                                background: Theme.hairline;
+                            }
+
+                            Rectangle { height: 6px; }
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                spacing: 8px;
+                                alignment: start;
+
+                                Rectangle {
+                                    width: 6px;
+                                    height: 6px;
+                                    y: 5px;
+                                    border-radius: 3px;
+                                    background: Theme.ok;
+                                }
+
+                                Text {
+                                    text: "OS CSPRNG";
+                                    font-size: 12px;
+                                    color: Theme.text-secondary;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 24px;
+                                Text {
+                                    text: root.version-label;
+                                    font-family: "Cascadia Mono";
+                                    font-size: 11px;
+                                    color: Theme.text-muted;
+                                }
+                            }
+                        }
+                    }
+
+                    // Right hairline
+                    Rectangle {
+                        x: parent.width - 1px;
+                        width: 1px;
+                        height: parent.height;
+                        background: Theme.hairline;
+                    }
+                }
+
+                // Content area
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.bg-main;
+
+                    // TAB 0: Generator
+                    if root.active-tab == 0 : VerticalLayout {
+                        VerticalLayout {
+                            vertical-stretch: 1;
+                            padding-left: 24px;
+                            padding-right: 24px;
+                            padding-top: 16px;
+                            padding-bottom: 16px;
+                            spacing: 12px;
+
+                            // Page header
+                            VerticalLayout {
+                                spacing: 4px;
+                                Text {
+                                    text: "Generator";
+                                    font-size: 20px;
+                                    font-weight: 500;
+                                    color: Theme.text-primary;
+                                }
+                                Text {
+                                    text: root.entropy-sub;
+                                    font-family: "Cascadia Mono";
+                                    font-size: 12px;
+                                    color: Theme.text-muted;
+                                }
+                            }
+
+                            // Password card
+                            Rectangle {
+                                background: Theme.surface;
+                                border-radius: 12px;
+                                border-width: 1px;
+                                border-color: Theme.hairline;
+
+                                VerticalLayout {
+                                    padding: 16px;
+                                    spacing: 12px;
+
+                                    // Password well
+                                    Rectangle {
+                                        height: 76px;
+                                        border-radius: 8px;
+                                        background: Theme.well;
+                                        border-width: 1px;
+                                        border-color: well-ta.has-hover ? Theme.hairline-strong : Theme.hairline;
+
+                                        if root.use-colored-chars : HorizontalLayout {
+                                            alignment: center;
+                                            for cell in root.password-chars : Text {
+                                                text: cell.ch;
+                                                font-family: "Cascadia Mono";
+                                                font-size: root.length-val > 22 ? 16px : 21px;
+                                                font-weight: 400;
+                                                color: cell.kind == 1 ? Theme.digit
+                                                    : cell.kind == 2 ? Theme.symbol
+                                                    : Theme.text-primary;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        if !root.use-colored-chars : HorizontalLayout {
+                                            padding-left: 16px;
+                                            padding-right: 16px;
+                                            Text {
+                                                text: root.password-text;
+                                                font-family: "Cascadia Mono";
+                                                font-size: 14px;
+                                                font-weight: 400;
+                                                color: Theme.text-primary;
+                                                wrap: char-wrap;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        well-ta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.copy-current(); }
+                                        }
+                                    }
+
+                                    // 4-segment strength bar
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Rectangle {
+                                            height: 3px;
+                                            border-radius: 2px;
+                                            background: root.strength-level >= 1 ? root.strength-color : Theme.hairline;
+                                        }
+                                        Rectangle {
+                                            height: 3px;
+                                            border-radius: 2px;
+                                            background: root.strength-level >= 2 ? root.strength-color : Theme.hairline;
+                                        }
+                                        Rectangle {
+                                            height: 3px;
+                                            border-radius: 2px;
+                                            background: root.strength-level >= 3 ? root.strength-color : Theme.hairline;
+                                        }
+                                        Rectangle {
+                                            height: 3px;
+                                            border-radius: 2px;
+                                            background: root.strength-level >= 4 ? root.strength-color : Theme.hairline;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Options card
+                            Rectangle {
+                                background: Theme.surface;
+                                border-radius: 12px;
+                                border-width: 1px;
+                                border-color: Theme.hairline;
+
+                                VerticalLayout {
+                                    padding: 16px;
+                                    spacing: 10px;
+
+                                    // Length header + segmented presets
+                                    HorizontalLayout {
+                                        alignment: space-between;
+
+                                        Text {
+                                            text: "Length";
+                                            font-size: 13px;
+                                            color: Theme.text-secondary;
+                                            vertical-alignment: center;
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 12px;
+                                            alignment: end;
+
+                                            Rectangle {
+                                                height: 32px;
+                                                border-radius: 8px;
+                                                background: Theme.well;
+                                                border-width: 1px;
+                                                border-color: Theme.hairline;
+
+                                                HorizontalLayout {
+                                                    padding: 2px;
+                                                    spacing: 2px;
+
+                                                    PresetBtn {
+                                                        label: "12";
+                                                        active: root.length-val == 12;
+                                                        clicked => { root.set-length-preset(12); }
+                                                    }
+                                                    PresetBtn {
+                                                        label: "16";
+                                                        active: root.length-val == 16;
+                                                        clicked => { root.set-length-preset(16); }
+                                                    }
+                                                    PresetBtn {
+                                                        label: "24";
+                                                        active: root.length-val == 24;
+                                                        clicked => { root.set-length-preset(24); }
+                                                    }
+                                                    PresetBtn {
+                                                        label: "32";
+                                                        active: root.length-val == 32;
+                                                        clicked => { root.set-length-preset(32); }
+                                                    }
+                                                }
+                                            }
+
+                                            Text {
+                                                text: root.length-val;
+                                                font-family: "Cascadia Mono";
+                                                font-size: 14px;
+                                                font-weight: 500;
+                                                color: Theme.text-primary;
+                                                min-width: 24px;
+                                                horizontal-alignment: right;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    // Slider
+                                    LengthSlider {
+                                        value: root.length-val;
+                                        changed(v) => { root.set-length-slide(v); }
+                                    }
+
+                                    Rectangle {
+                                        height: 1px;
+                                        background: Theme.hairline;
+                                    }
+
+                                    // Character toggles (2x2 + full width)
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        OptionToggle {
+                                            horizontal-stretch: 1;
+                                            label: "Lowercase";
+                                            hint: "a–z";
+                                            on: root.opt-lower;
+                                            clicked => { root.toggle-option("lowercase"); }
+                                        }
+                                        OptionToggle {
+                                            horizontal-stretch: 1;
+                                            label: "Numbers";
+                                            hint: "0–9";
+                                            on: root.opt-digits;
+                                            clicked => { root.toggle-option("digits"); }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        OptionToggle {
+                                            horizontal-stretch: 1;
+                                            label: "Uppercase";
+                                            hint: "A–Z";
+                                            on: root.opt-upper;
+                                            clicked => { root.toggle-option("uppercase"); }
+                                        }
+                                        OptionToggle {
+                                            horizontal-stretch: 1;
+                                            label: "Symbols";
+                                            hint: "!@#";
+                                            on: root.opt-symbols;
+                                            clicked => { root.toggle-option("symbols"); }
+                                        }
+                                    }
+
+                                    OptionToggle {
+                                        label: "Exclude ambiguous";
+                                        hint: "0 O 1 l I";
+                                        on: root.opt-no-ambiguous;
+                                        clicked => { root.toggle-option("excludeAmbiguous"); }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Bottom action bar
+                        Rectangle {
+                            height: 60px;
+                            background: Theme.bg-main;
+
+                            Rectangle {
+                                y: 0px;
+                                width: parent.width;
+                                height: 1px;
+                                background: Theme.hairline;
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 24px;
+                                padding-right: 24px;
+                                padding-top: 12px;
+                                padding-bottom: 12px;
+                                alignment: space-between;
+
+                                Text {
+                                    text: "Ctrl+C to copy";
+                                    font-size: 12px;
+                                    color: Theme.text-muted;
+                                    vertical-alignment: center;
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: end;
+
+                                    ActionBtn {
+                                        label: "Regenerate";
+                                        clicked => { root.regenerate(); }
+                                    }
+
+                                    ActionBtn {
+                                        label: root.copied-main ? "Copied" : "Copy";
+                                        primary: true;
+                                        copied: root.copied-main;
+                                        clicked => { root.copy-current(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // TAB 1: History
+                    if root.active-tab == 1 : VerticalLayout {
+                        padding-left: 24px;
+                        padding-right: 24px;
+                        padding-top: 16px;
+                        padding-bottom: 16px;
+                        spacing: 12px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+
+                            VerticalLayout {
+                                spacing: 4px;
+                                Text {
+                                    text: "History";
+                                    font-size: 20px;
+                                    font-weight: 500;
+                                    color: Theme.text-primary;
+                                }
+                                Text {
+                                    text: "Session only · cleared on exit";
+                                    font-family: "Cascadia Mono";
+                                    font-size: 12px;
+                                    color: Theme.text-muted;
+                                }
+                            }
+
+                            ActionBtn {
+                                y: 6px;
+                                label: "Clear all";
+                                ghost: true;
+                                disabled: root.history-count == 0;
+                                clicked => { root.clear-history(); }
+                            }
+                        }
+
+                        Rectangle {
+                            vertical-stretch: 1;
+                            background: Theme.surface;
+                            border-radius: 12px;
+                            border-width: 1px;
+                            border-color: Theme.hairline;
+
+                            if root.history-count == 0 : Text {
+                                text: "Previous passwords appear here";
+                                font-size: 13px;
+                                color: Theme.text-muted;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            if root.history-count > 0 : ScrollView {
+                                width: parent.width - 24px;
+                                height: parent.height - 24px;
+                                x: 12px;
+                                y: 12px;
+
+                                VerticalLayout {
+                                    spacing: 6px;
+                                    alignment: start;
+
+                                    for item[idx] in root.history-items : Rectangle {
+                                        height: 40px;
+                                        border-radius: 8px;
+                                        background: row-ta.has-hover ? Theme.raised : Theme.well;
+                                        border-width: 1px;
+                                        border-color: row-ta.has-hover ? Theme.hairline-strong : Theme.hairline;
+
+                                        HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            spacing: 12px;
+                                            alignment: space-between;
+
+                                            Text {
+                                                text: item.value;
+                                                font-family: "Cascadia Mono";
+                                                font-size: 13px;
+                                                color: Theme.text-primary;
+                                                overflow: elide;
+                                                vertical-alignment: center;
+                                                horizontal-stretch: 1;
+                                            }
+
+                                            HorizontalLayout {
+                                                spacing: 12px;
+                                                alignment: end;
+
+                                                Text {
+                                                    text: item.copied ? "Copied" : item.entropy-label;
+                                                    font-family: "Cascadia Mono";
+                                                    font-size: 12px;
+                                                    color: item.copied ? Theme.ok : Theme.text-muted;
+                                                    vertical-alignment: center;
+                                                }
+
+                                                Text {
+                                                    text: item.timestamp;
+                                                    font-family: "Cascadia Mono";
+                                                    font-size: 12px;
+                                                    color: Theme.text-muted;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                        }
+
+                                        row-ta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.copy-history-row(idx); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

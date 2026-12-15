@@ -3,10 +3,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::ptr;
 
-use tao::platform::windows::WindowExtWindows;
+use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
 use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
 };
+use windows_sys::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
 use windows_sys::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
     CoUninitialize,
@@ -16,10 +17,12 @@ use windows_sys::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, REG_DWORD, REG_SZ, RegCloseKey, RegCreateKeyW, RegDeleteTreeW,
     RegSetValueExW,
 };
+use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTSIZE, LR_SHARED, LoadImageW, SendMessageW,
-    WM_SETICON,
+    EnumWindows, GetWindowRect, GetWindowThreadProcessId, ICON_BIG, ICON_SMALL, IMAGE_ICON,
+    IsWindowVisible, LR_DEFAULTSIZE, LR_SHARED, LoadImageW, SendMessageW, WM_SETICON,
 };
 use windows_sys::core::GUID;
 
@@ -43,45 +46,81 @@ pub fn set_app_user_model_id() {
     }
 }
 
+/// Applies Windows 11 DWM rounded corners + subtle obsidian border (or Windows 10 rounded region)
+/// and sets the embedded `.exe` icon on visible windows belonging to this process.
 #[allow(unsafe_code)]
-pub fn apply_frameless_chrome(window: &tao::window::Window) {
-    let hwnd = window.hwnd() as windows_sys::Win32::Foundation::HWND;
-    let corner_pref = DWMWCP_ROUND;
-    // COLORREF 0x00BBGGRR: subtle obsidian hairline #242428 -> 0x00282424.
-    let border_color: u32 = 0x0028_2424;
+pub fn apply_rounded_corners_to_own_windows() {
+    unsafe extern "system" fn cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let my_pid = lparam as u32;
+        let mut pid: u32 = 0;
+        // SAFETY: Standard Win32 window enumeration callback for our own process's windows.
+        unsafe {
+            GetWindowThreadProcessId(hwnd, &raw mut pid);
+            if pid == my_pid && IsWindowVisible(hwnd) != 0 {
+                let pref = DWMWCP_ROUND;
+                let hr = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                    (&raw const pref).cast(),
+                    u32::try_from(size_of::<i32>()).unwrap_or(4),
+                );
+                if hr == 0 {
+                    // COLORREF 0x00BBGGRR: #28282c -> 0x002c2828
+                    let border_color: u32 = 0x002C_2828;
+                    let _ = DwmSetWindowAttribute(
+                        hwnd,
+                        DWMWA_BORDER_COLOR as u32,
+                        (&raw const border_color).cast(),
+                        u32::try_from(size_of::<u32>()).unwrap_or(4),
+                    );
+                } else {
+                    let mut rc = RECT {
+                        left: 0,
+                        top: 0,
+                        right: 0,
+                        bottom: 0,
+                    };
+                    if GetWindowRect(hwnd, &raw mut rc) != 0 {
+                        let w = (rc.right - rc.left).max(1);
+                        let h = (rc.bottom - rc.top).max(1);
+                        let dpi = i32::try_from(GetDpiForWindow(hwnd).max(96)).unwrap_or(96);
+                        let diam = ((16 * dpi) + 48) / 96;
+                        let rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, diam, diam);
+                        if !rgn.is_null() {
+                            SetWindowRgn(hwnd, rgn, 1);
+                        }
+                    }
+                }
 
-    // SAFETY: `hwnd` is a valid top-level HWND owned by `window`, and resource ID 1 is embedded by `build.rs`.
+                let hinstance = GetModuleHandleW(ptr::null());
+                let icon_res = ptr::without_provenance::<u16>(1);
+                let icon_small = LoadImageW(hinstance, icon_res, IMAGE_ICON, 16, 16, LR_SHARED);
+                if !icon_small.is_null() {
+                    let _ =
+                        SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, icon_small as isize);
+                }
+                let icon_big = LoadImageW(
+                    hinstance,
+                    icon_res,
+                    IMAGE_ICON,
+                    0,
+                    0,
+                    LR_DEFAULTSIZE | LR_SHARED,
+                );
+                if !icon_big.is_null() {
+                    let _ = SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, icon_big as isize);
+                }
+            }
+        }
+        1
+    }
+
+    // SAFETY: `EnumWindows` invokes `cb` synchronously with our current process ID.
+    #[allow(clippy::cast_possible_wrap)]
     unsafe {
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
-            (&raw const corner_pref).cast(),
-            u32::try_from(size_of::<i32>()).unwrap_or(4),
-        );
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_BORDER_COLOR as u32,
-            (&raw const border_color).cast(),
-            u32::try_from(size_of::<u32>()).unwrap_or(4),
-        );
-
-        let hinstance = GetModuleHandleW(ptr::null());
-        let icon_res = ptr::without_provenance::<u16>(1);
-        let icon_small = LoadImageW(hinstance, icon_res, IMAGE_ICON, 16, 16, LR_SHARED);
-        if !icon_small.is_null() {
-            let _ = SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, icon_small as isize);
-        }
-        let icon_big = LoadImageW(
-            hinstance,
-            icon_res,
-            IMAGE_ICON,
-            0,
-            0,
-            LR_DEFAULTSIZE | LR_SHARED,
-        );
-        if !icon_big.is_null() {
-            let _ = SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, icon_big as isize);
-        }
+        let pid = GetCurrentProcessId();
+        let _ = EnumWindows(Some(cb), pid as LPARAM);
     }
 }
 
@@ -276,7 +315,7 @@ pub fn register_windows_app(exe_path: &Path) -> Result<(), String> {
     let size_kb = fs::metadata(exe_path)
         .ok()
         .and_then(|m| u32::try_from((m.len() / 1024).max(1)).ok())
-        .unwrap_or(600);
+        .unwrap_or(4000);
 
     if let Ok(hk) =
         reg_open_or_create(r"Software\Microsoft\Windows\CurrentVersion\App Paths\Passgen.exe")
