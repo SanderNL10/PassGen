@@ -301,7 +301,7 @@ component LengthSlider inherits Rectangle {
 }
 
 export component MainWindow inherits Window {
-    title: "Passgen";
+    title: "PassGen";
     icon: @image-url("../assets/passgen_icon.png");
     no-frame: true;
     width: 680px;
@@ -405,7 +405,7 @@ export component MainWindow inherits Window {
                         }
 
                         Text {
-                            text: "Passgen";
+                            text: "PassGen";
                             font-size: 13px;
                             font-weight: 500;
                             color: Theme.text-primary;
@@ -505,37 +505,16 @@ export component MainWindow inherits Window {
 
                         // Sidebar footer
                         VerticalLayout {
-                            spacing: 4px;
+                            spacing: 6px;
 
                             Rectangle {
                                 height: 1px;
                                 background: Theme.hairline;
                             }
 
-                            Rectangle { height: 6px; }
-
                             HorizontalLayout {
                                 padding-left: 10px;
-                                spacing: 8px;
-                                alignment: start;
-
-                                Rectangle {
-                                    width: 6px;
-                                    height: 6px;
-                                    y: 5px;
-                                    border-radius: 3px;
-                                    background: Theme.ok;
-                                }
-
-                                Text {
-                                    text: "OS CSPRNG";
-                                    font-size: 12px;
-                                    color: Theme.text-secondary;
-                                }
-                            }
-
-                            HorizontalLayout {
-                                padding-left: 24px;
+                                padding-top: 4px;
                                 Text {
                                     text: root.version-label;
                                     font-family: "Cascadia Mono";

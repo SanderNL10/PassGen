@@ -25,7 +25,7 @@ if errorlevel 1 (
 )
 popd
 
-copy /Y "%~dp0app\target\release\Passgen.exe" "%~dp0Passgen.exe" >nul
+copy /Y "%~dp0app\target\release\PassGen.exe" "%~dp0PassGen.exe" >nul
 echo.
-echo [OK] Built pure Rust native Passgen.exe in %~dp0
+echo [OK] Built pure Rust native PassGen.exe in %~dp0
 endlocal

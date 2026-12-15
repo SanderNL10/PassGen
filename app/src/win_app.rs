@@ -26,7 +26,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use windows_sys::core::GUID;
 
-pub const APP_USER_MODEL_ID: &str = "SanderNL10.Passgen";
+pub const APP_USER_MODEL_ID: &str = "SanderNL10.PassGen";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 static CLSID_SHELL_LINK: GUID = GUID::from_u128(0x0002_1401_0000_0000_C000_0000_0000_0046);
@@ -133,7 +133,7 @@ pub fn start_menu_shortcut_path() -> Option<PathBuf> {
             .join("Windows")
             .join("Start Menu")
             .join("Programs")
-            .join("Passgen.lnk"),
+            .join("PassGen.lnk"),
     )
 }
 
@@ -215,7 +215,7 @@ fn create_shortcut_lnk(lnk_path: &Path, target_exe: &Path, work_dir: &Path) -> R
         let vtbl = &*(*link_ptr.cast::<*const IShellLinkWVtbl>());
         let target_w = wide(&target_exe.to_string_lossy());
         let dir_w = wide(&work_dir.to_string_lossy());
-        let desc_w = wide("Passgen — Minimalist Cryptographic Password Generator");
+        let desc_w = wide("PassGen — Minimalist Cryptographic Password Generator");
 
         (vtbl.set_path)(link_ptr, target_w.as_ptr());
         (vtbl.set_working_directory)(link_ptr, dir_w.as_ptr());
@@ -318,7 +318,7 @@ pub fn register_windows_app(exe_path: &Path) -> Result<(), String> {
         .unwrap_or(4000);
 
     if let Ok(hk) =
-        reg_open_or_create(r"Software\Microsoft\Windows\CurrentVersion\App Paths\Passgen.exe")
+        reg_open_or_create(r"Software\Microsoft\Windows\CurrentVersion\App Paths\PassGen.exe")
     {
         reg_set_sz(hk, None, &exe_str);
         reg_set_sz(hk, Some("Path"), &dir_str);
@@ -326,9 +326,9 @@ pub fn register_windows_app(exe_path: &Path) -> Result<(), String> {
     }
 
     if let Ok(hk) =
-        reg_open_or_create(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Passgen")
+        reg_open_or_create(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PassGen")
     {
-        reg_set_sz(hk, Some("DisplayName"), "Passgen");
+        reg_set_sz(hk, Some("DisplayName"), "PassGen");
         reg_set_sz(hk, Some("DisplayVersion"), CURRENT_VERSION);
         reg_set_sz(hk, Some("Publisher"), "SanderNL10");
         reg_set_sz(hk, Some("DisplayIcon"), &format!("{exe_str},0"));
@@ -361,9 +361,8 @@ pub fn unregister_windows_app() {
         let _ = fs::remove_file(lnk);
     }
     for sub in [
-        r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Passgen",
-        r"Software\Microsoft\Windows\CurrentVersion\App Paths\Passgen.exe",
-        r"Software\Microsoft\Windows\CurrentVersion\App Paths\passgen.exe",
+        r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PassGen",
+        r"Software\Microsoft\Windows\CurrentVersion\App Paths\PassGen.exe",
     ] {
         let sub_w = wide(sub);
         unsafe {

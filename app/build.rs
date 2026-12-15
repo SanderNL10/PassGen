@@ -11,10 +11,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     {
         let mut res = winresource::WindowsResource::new();
         res.set_icon_with_id("assets/passgen.ico", "1");
-        res.set("ProductName", "Passgen");
+        res.set("ProductName", "PassGen");
         res.set(
             "FileDescription",
-            "Passgen — Minimalist Cryptographic Password Generator",
+            "PassGen — Minimalist Cryptographic Password Generator",
         );
         res.set("LegalCopyright", "MIT License");
         if let Err(err) = res.compile() {

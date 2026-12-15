@@ -8,7 +8,7 @@ readme = "../README.md"
 repository = "https://github.com/SanderNL10/passgen"
 
 [[bin]]
-name = "Passgen"
+name = "PassGen"
 path = "src/main.rs"
 
 [dependencies]

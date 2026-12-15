@@ -1,8 +1,8 @@
-# Passgen
+# PassGen
 
 Pure Rust minimalist, cryptographically secure password generator for Windows 10 and 11. Zero WebView, zero browser runtime, single native executable.
 
-![Passgen preview](app/assets/preview.png)
+![PassGen preview](app/assets/preview.png)
 
 ## Features
 
@@ -17,8 +17,8 @@ Pure Rust minimalist, cryptographically secure password generator for Windows 10
 ## Project Structure
 
 ```text
-├── Build.bat                 # Formats, lints, tests, builds release, copies Passgen.exe
-├── Passgen.exe               # Built pure Rust native Windows 10/11 binary
+├── Build.bat                 # Formats, lints, tests, builds release, copies PassGen.exe
+├── PassGen.exe               # Built pure Rust native Windows 10/11 binary
 └── app/
     ├── Cargo.toml
     ├── build.rs
@@ -33,7 +33,7 @@ Pure Rust minimalist, cryptographically secure password generator for Windows 10
 
 ## Build
 
-Run `Build.bat` from the repository root (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo build --release`, and copy `Passgen.exe`):
+Run `Build.bat` from the repository root (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo build --release`, and copy `PassGen.exe`):
 
 ```powershell
 .\Build.bat
