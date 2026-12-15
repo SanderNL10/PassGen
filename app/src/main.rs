@@ -16,7 +16,7 @@ use tao::{
     event_loop::{ControlFlow, EventLoopBuilder},
     window::WindowBuilder,
 };
-use wry::WebViewBuilder;
+use wry::{WebContext, WebViewBuilder};
 
 const UI_HTML: &str = include_str!("../ui/app.html");
 const MAX_HISTORY: usize = 50;
@@ -200,7 +200,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     #[cfg(windows)]
     win_app::apply_frameless_chrome(&window);
 
-    let webview = WebViewBuilder::new()
+    let mut web_context = std::env::var_os("LOCALAPPDATA")
+        .map(|base| {
+            std::path::PathBuf::from(base)
+                .join("Passgen")
+                .join("WebView2")
+        })
+        .map(|dir| WebContext::new(Some(dir)));
+
+    let builder = web_context
+        .as_mut()
+        .map_or_else(WebViewBuilder::new, WebViewBuilder::with_web_context);
+
+    let webview = builder
         .with_html(UI_HTML)
         .with_background_color((11, 11, 13, 255))
         .with_ipc_handler(move |req| {

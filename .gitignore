@@ -1,3 +1,4 @@
 /app/target
 /target
+*.WebView2/
 *.log
