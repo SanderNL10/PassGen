@@ -1,44 +1,95 @@
-# PassGen
+<div align="center">
+  <img src="app/assets/logo.svg" width="64" height="64" alt="PassGen icon" />
+  <h1>PassGen</h1>
+  <p><strong>Fast, minimalist, cryptographically secure password generator for Windows 10 &amp; 11.</strong><br />
+  Pure Rust native desktop app · Zero WebView · Zero Electron · 100% offline</p>
 
-Pure Rust minimalist, cryptographically secure password generator for Windows 10 and 11. Zero WebView, zero browser runtime, single native executable.
+  <p>
+    <a href="https://github.com/SanderNL10/passgen/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/SanderNL10/passgen/build.yml?style=flat-square&label=Build&color=18181B" alt="Build Status" /></a>
+    <img src="https://img.shields.io/badge/Rust-Pure_Native-18181B?style=flat-square&logo=rust&logoColor=white" alt="Pure Rust Native" />
+    <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-18181B?style=flat-square&logo=windows11&logoColor=white" alt="Windows 10/11 x64" />
+    <img src="https://img.shields.io/badge/License-MIT-18181B?style=flat-square" alt="MIT License" />
+  </p>
 
-![PassGen preview](app/assets/preview.png)
+  <br />
+  <img src="app/assets/demo-overview.gif" width="680" alt="PassGen interactive walkthrough" />
+</div>
 
-## Features
+---
 
-- **100% pure Rust native UI** built with Slint (`backend-winit`, `renderer-software`) — zero WebView2, zero HTML/JS, instant native launch.
-- **OS CSPRNG** via `getrandom` (Windows `ProcessPrng`) with rejection sampling (zero modulo bias) and Fisher-Yates shuffling.
-- **Clean alphanumeric default** (`a-z` + `0-9`, 16 characters, ~83 bits of entropy — e.g. `dj2jdu248f9jf7k2`) with one-click toggles for uppercase, symbols, and excluding ambiguous characters (`0 O 1 l I`).
-- **Session password history**: dedicated `History` view storing up to 50 previous passwords in memory with timestamps, entropy bits, click-to-copy, and `Clear all` (cleared on exit, never written to disk).
-- **Standard keyboard copy**: `Ctrl+C` copies the active password with zero custom single-key shortcuts.
-- **Saved preferences**: length and character-set settings persist in `%APPDATA%\Passgen\config.json`.
-- **Native Windows 10 & 11 app**: custom frameless titlebar, rounded DWM corners (with Windows 10 region fallback), embedded icon, `AppUserModelID`, and automatic per-user registration in Start Menu, `Win+R` (`passgen`), and Settings > Installed Apps.
+## Why PassGen?
 
-## Project Structure
+Most desktop password generators are either bloated browser wrappers (Electron / WebView2 consuming hundreds of megabytes of RAM), slow web pages that require an internet connection, or cluttered tools full of unrequested features. **PassGen** is a single native Rust executable that opens instantly, generates cryptographically unbiased passwords, and gets out of your way.
+
+| | | |
+| :---: | :--- | :--- |
+| <img src="app/assets/icons/bolt.svg" width="18" height="18" alt="" /> | **Pure Rust, zero runtime bloat** | Built with Slint (`renderer-software`) — no Electron, no WebView2, no .NET, no Node, no background services. |
+| <img src="app/assets/icons/shield.svg" width="18" height="18" alt="" /> | **Cryptographically unbiased** | Backed directly by Windows' hardware-seeded RNG (`ProcessPrng` via `getrandom`) with rejection sampling to eliminate modulo bias. |
+| <img src="app/assets/icons/sliders.svg" width="18" height="18" alt="" /> | **Readable by default** | Defaults to clean 16-character alphanumeric strings (`a–z` + `0–9`, ~83 bits of entropy) with color-coded digits and symbols, plus one-click toggles for uppercase, symbols, and excluding ambiguous characters (`0 O 1 l I`). |
+| <img src="app/assets/icons/history.svg" width="18" height="18" alt="" /> | **Safe session history** | Keeps the last 50 generated passwords in memory with entropy and timestamps so you never lose a password if a signup form resets — wiped on exit and never written to disk. |
+| <img src="app/assets/icons/window.svg" width="18" height="18" alt="" /> | **Real Windows 10 &amp; 11 app** | Frameless obsidian titlebar, rounded DWM corners, embedded icon, `Ctrl+C` keyboard copy, saved preferences, and automatic per-user Start Menu + Settings &gt; Installed Apps registration. |
+| <img src="app/assets/icons/lock.svg" width="18" height="18" alt="" /> | **100% offline &amp; private** | Zero network calls, zero telemetry, zero ads. Only your UI preferences (length and toggles) are saved locally in `%APPDATA%\Passgen\config.json`. |
+
+---
+
+## How It Works
+
+Every password passes through a four-stage cryptographic pipeline inside [`app/src/generator.rs`](app/src/generator.rs):
+
+1. **OS entropy source:** Reads 64-bit random words from Windows' kernel cryptographic RNG (`getrandom` → `ProcessPrng`). No weak PRNGs, no timestamp seeds.
+2. **Rejection sampling:** Maps each 64-bit value into `0..pool_size` by rejecting values above the largest multiple of `pool_size` (`u64::MAX - (u64::MAX % pool_size)`), guaranteeing an exact uniform distribution with zero modulo bias.
+3. **Class guarantee + Fisher-Yates shuffle:** Picks one character from each enabled class (lowercase, uppercase, digits, symbols), fills the remaining length uniformly from the combined pool, then runs an unbiased CSPRNG Fisher-Yates shuffle so no character position is predictable.
+4. **Live entropy calculation:** Computes real bit strength (`length × log₂(pool_size)`) and classifies it into four tiers (`Weak` &lt; 50 bits, `Fair` 50–71, `Strong` 72–99, `Maximum` ≥ 100).
+
+---
+
+## When It's Useful
+
+- **Fast account signups:** Open PassGen from the Start Menu (`Win` → `PassGen`), press `Ctrl+C` (or click the password), and paste — without opening a browser tab or trusting a third-party website.
+- **Recovering rejected forms:** If a website rejects a password or refreshes the page, open the **History** tab to copy any password generated during your current session in one click.
+- **Typing on another device:** Enable **Exclude ambiguous** (`0 O 1 l I`) and keep lowercase + numbers for clean, unmistakable passwords like `xl8nuvea2cerx0hp` when entering credentials on a phone, TV, or console.
+- **High-entropy secrets:** Slide up to 64 characters with all four character sets enabled for up to **392 bits** of entropy for API keys, encryption passphrases, and database credentials.
+
+---
+
+## Quick Start
+
+1. Download [`PassGen.exe`](PassGen.exe) (or build it yourself below).
+2. Run `PassGen.exe` — no installer wizard or administrator privileges required.
+3. On first launch, PassGen registers itself in **Windows Search**, **Start Menu**, `Win+R` (`passgen`), and **Settings → Apps → Installed apps** (clean one-click uninstall included).
+
+> Windows SmartScreen may display a prompt for unsigned executables (*More info → Run anyway*). The entire source code is auditable in `app/src/` and builds reproducibly in one command.
+
+---
+
+## Project Structure & Building
 
 ```text
-├── Build.bat                 # Formats, lints, tests, builds release, copies PassGen.exe
-├── PassGen.exe               # Built pure Rust native Windows 10/11 binary
+├── PassGen.exe                   # Standalone pure-Rust Windows 10/11 binary
+├── Build.bat                     # Runs fmt, clippy, unit tests, and release build
+├── LICENSE                       # MIT License
 └── app/
-    ├── Cargo.toml
-    ├── build.rs
-    ├── assets/               # passgen.ico, passgen_icon.png, logo.svg, preview.png
-    ├── ui/app.slint          # Pure Rust Slint UI (frameless, minimalist obsidian)
+    ├── Cargo.toml                # Strict clippy pedantic/nursery/no-unwrap lints
+    ├── build.rs                  # Compiles Slint UI and embeds Windows icon
+    ├── assets/                   # passgen.ico, logo.svg, icons/, demo-overview.gif
+    ├── ui/app.slint              # Native frameless Slint UI
     └── src/
-        ├── main.rs           # Slint callbacks, controller, session history, unit tests
-        ├── generator.rs      # OS CSPRNG password engine + unit tests
-        ├── storage.rs        # %APPDATA%\Passgen\config.json persistence
-        └── win_app.rs        # Win32 COM Start Menu + Registry self-registration
+        ├── main.rs               # App controller, Slint callbacks, session history
+        ├── generator.rs          # OS CSPRNG engine, rejection sampling, unit tests
+        ├── storage.rs            # %APPDATA%\Passgen\config.json persistence
+        └── win_app.rs            # Win32 COM Start Menu + Registry self-registration
 ```
 
-## Build
+Requires Windows 10/11 (`x64`) and stable [Rust](https://rustup.rs/) (MSVC toolchain):
 
-Run `Build.bat` from the repository root (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo build --release`, and copy `PassGen.exe`):
-
-```powershell
-.\Build.bat
+```bat
+Build.bat
 ```
+
+`Build.bat` enforces `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and produces an LTO-optimized `PassGen.exe` at the repository root.
+
+---
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).
