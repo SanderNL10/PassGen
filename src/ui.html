@@ -46,7 +46,7 @@
 
   .app {
     height: 100%;
-    padding: 20px 24px;
+    padding: 20px 24px 20px;
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -56,7 +56,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 28px;
+    height: 24px;
+    flex-shrink: 0;
   }
 
   .brand {
@@ -99,6 +100,14 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .history-card {
+    flex: 1;
+    min-height: 120px;
+    flex-shrink: 1;
+    overflow: hidden;
   }
 
   .password-well {
@@ -106,7 +115,7 @@
     border: 1px solid var(--hairline);
     border-radius: 8px;
     padding: 16px;
-    min-height: 76px;
+    min-height: 72px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -217,7 +226,7 @@
     border-color: var(--hairline-strong);
   }
 
-  .length-head {
+  .section-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -283,7 +292,7 @@
     background: var(--raised-hover);
     outline: none;
     cursor: pointer;
-    margin: 4px 0;
+    margin: 2px 0;
   }
 
   .slider::-webkit-slider-thumb {
@@ -305,7 +314,7 @@
   .divider {
     height: 1px;
     background: var(--hairline);
-    margin: 4px 0;
+    margin: 2px 0;
   }
 
   .toggle-grid {
@@ -315,7 +324,7 @@
   }
 
   .toggle {
-    height: 40px;
+    height: 36px;
     padding: 0 12px;
     border-radius: 8px;
     background: var(--well);
@@ -366,46 +375,109 @@
     color: var(--text-muted);
   }
 
-  .footer {
-    margin-top: auto;
+  .history-title {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .history-count {
+    font-family: var(--font-mono);
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
     color: var(--text-muted);
   }
 
-  .shortcuts {
+  .clear-btn {
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  .clear-btn:hover {
+    background: var(--raised);
+    color: var(--text-primary);
+  }
+
+  .clear-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+    pointer-events: none;
+  }
+
+  .history-list {
     display: flex;
-    align-items: center;
-    gap: 12px;
+    flex-direction: column;
+    gap: 4px;
+    overflow-y: auto;
+    flex: 1;
+    padding-right: 2px;
   }
 
-  .shortcut {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+  .history-list::-webkit-scrollbar {
+    width: 4px;
   }
 
-  kbd {
-    display: inline-flex;
+  .history-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .history-list::-webkit-scrollbar-thumb {
+    background: rgba(237, 237, 237, 0.14);
+    border-radius: 2px;
+  }
+
+  .history-empty {
+    flex: 1;
+    display: flex;
     align-items: center;
     justify-content: center;
-    height: 20px;
-    min-width: 20px;
-    padding: 0 6px;
-    border-radius: 4px;
-    background: var(--surface);
-    border: 1px solid var(--hairline-strong);
-    font-family: var(--font-mono);
-    font-size: 11px;
-    color: var(--text-secondary);
+    font-size: 13px;
+    color: var(--text-muted);
   }
 
-  .status-note {
+  .history-row {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: var(--well);
+    border: 1px solid var(--hairline);
+    justify-content: space-between;
+    width: 100%;
+    text-align: left;
+    font-weight: 400;
+  }
+
+  .history-row:hover {
+    background: var(--raised);
+    border-color: var(--hairline-strong);
+  }
+
+  .history-pw {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 260px;
+  }
+
+  .history-meta {
     font-family: var(--font-mono);
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
     color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .history-row.copied .history-meta {
+    color: var(--ok);
   }
 </style>
 </head>
@@ -420,7 +492,7 @@
       </svg>
       <span>Passgen</span>
     </div>
-    <div class="entropy-meta" id="entropyMeta">
+    <div class="entropy-meta">
       <span class="entropy-dot" id="entropyDot"></span>
       <span id="entropyText">83 bits · Strong</span>
     </div>
@@ -430,7 +502,7 @@
     <div class="password-well" id="passwordWell" title="Click to copy">
       <div class="password-text" id="passwordText"></div>
     </div>
-    <div class="strength-bar" id="strengthBar" aria-hidden="true">
+    <div class="strength-bar" aria-hidden="true">
       <div class="strength-seg"></div>
       <div class="strength-seg"></div>
       <div class="strength-seg"></div>
@@ -457,12 +529,12 @@
   </section>
 
   <section class="card" aria-label="Password options">
-    <div class="length-head">
+    <div class="section-head">
       <span class="label">Length</span>
       <div class="length-right">
-        <div class="length-presets" id="presets">
+        <div class="length-presets">
           <button type="button" class="preset-btn" data-len="12">12</button>
-          <button type="button" class="preset-btn active" data-len="16">16</button>
+          <button type="button" class="preset-btn" data-len="16">16</button>
           <button type="button" class="preset-btn" data-len="24">24</button>
           <button type="button" class="preset-btn" data-len="32">32</button>
         </div>
@@ -474,11 +546,11 @@
     <div class="divider"></div>
 
     <div class="toggle-grid">
-      <button type="button" class="toggle on" data-opt="lowercase" aria-pressed="true">
+      <button type="button" class="toggle" data-opt="lowercase" aria-pressed="true">
         <span class="toggle-left"><span class="toggle-indicator"></span>Lowercase</span>
         <span class="toggle-hint">a–z</span>
       </button>
-      <button type="button" class="toggle on" data-opt="digits" aria-pressed="true">
+      <button type="button" class="toggle" data-opt="digits" aria-pressed="true">
         <span class="toggle-left"><span class="toggle-indicator"></span>Numbers</span>
         <span class="toggle-hint">0–9</span>
       </button>
@@ -497,13 +569,18 @@
     </div>
   </section>
 
-  <footer class="footer">
-    <div class="shortcuts">
-      <span class="shortcut"><kbd>Space</kbd><span>Regenerate</span></span>
-      <span class="shortcut"><kbd>C</kbd><span>Copy</span></span>
+  <section class="card history-card" aria-label="Recent passwords">
+    <div class="section-head">
+      <div class="history-title">
+        <span class="label">Recent</span>
+        <span class="history-count" id="historyCount">0</span>
+      </div>
+      <button type="button" class="clear-btn" id="clearHistoryBtn" disabled>Clear</button>
     </div>
-    <span class="status-note">OS CSPRNG</span>
-  </footer>
+    <div class="history-list" id="historyList">
+      <div class="history-empty">Previous passwords appear here</div>
+    </div>
+  </section>
 </main>
 
 <script>
@@ -532,6 +609,9 @@
   const lengthValue = document.getElementById('lengthValue');
   const presetBtns = document.querySelectorAll('.preset-btn');
   const toggleBtns = document.querySelectorAll('.toggle');
+  const historyList = document.getElementById('historyList');
+  const historyCount = document.getElementById('historyCount');
+  const clearHistoryBtn = document.getElementById('clearHistoryBtn');
 
   const ICON_COPY = '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>';
   const ICON_CHECK = '<path d="M20 6 9 17l-5-5"/>';
@@ -542,23 +622,7 @@
     }
   }
 
-  function requestGenerate() {
-    sendIpc({ cmd: 'generate', options: state });
-  }
-
-  function requestCopy() {
-    if (!currentPassword) return;
-    sendIpc({ cmd: 'copy', text: currentPassword });
-  }
-
-  function renderPassword(text) {
-    passwordText.textContent = '';
-    passwordText.classList.remove('compact', 'dense');
-    if (text.length > 36) {
-      passwordText.classList.add('dense');
-    } else if (text.length > 22) {
-      passwordText.classList.add('compact');
-    }
+  function appendColoredChars(container, text) {
     const frag = document.createDocumentFragment();
     for (const ch of text) {
       const span = document.createElement('span');
@@ -570,7 +634,18 @@
       }
       frag.appendChild(span);
     }
-    passwordText.appendChild(frag);
+    container.appendChild(frag);
+  }
+
+  function renderPassword(text) {
+    passwordText.textContent = '';
+    passwordText.classList.remove('compact', 'dense');
+    if (text.length > 36) {
+      passwordText.classList.add('dense');
+    } else if (text.length > 22) {
+      passwordText.classList.add('compact');
+    }
+    appendColoredChars(passwordText, text);
   }
 
   function renderStrength(bits, strength) {
@@ -588,14 +663,105 @@
     });
   }
 
-  window.__onGenerated = function(data) {
-    currentPassword = data.value;
-    renderPassword(data.value);
-    renderStrength(data.entropyBits, data.strength);
+  function syncControls() {
+    lengthSlider.value = String(state.length);
+    lengthValue.textContent = String(state.length);
+    presetBtns.forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.len) === state.length);
+    });
+    toggleBtns.forEach(btn => {
+      const on = Boolean(state[btn.dataset.opt]);
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  function renderHistory(entries) {
+    historyCount.textContent = String(entries.length);
+    clearHistoryBtn.disabled = entries.length === 0;
+    historyList.textContent = '';
+
+    if (entries.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'history-empty';
+      empty.textContent = 'Previous passwords appear here';
+      historyList.appendChild(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    entries.forEach((entry, idx) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'history-row';
+      row.dataset.histIdx = String(idx);
+      row.title = 'Click to copy';
+
+      const pwSpan = document.createElement('span');
+      pwSpan.className = 'history-pw';
+      appendColoredChars(pwSpan, entry.value);
+
+      const meta = document.createElement('span');
+      meta.className = 'history-meta';
+      meta.dataset.defaultText = `${entry.entropyBits} bits`;
+      meta.textContent = `${entry.entropyBits} bits`;
+
+      row.appendChild(pwSpan);
+      row.appendChild(meta);
+      row.addEventListener('click', () => {
+        sendIpc({ cmd: 'copy', text: entry.value, source: `hist:${idx}` });
+      });
+      frag.appendChild(row);
+    });
+    historyList.appendChild(frag);
+  }
+
+  function requestGenerate(recordPrevious) {
+    sendIpc({ cmd: 'generate', options: state, recordPrevious });
+  }
+
+  function requestCopy(text, source) {
+    if (!text) return;
+    sendIpc({ cmd: 'copy', text, source });
+  }
+
+  window.__onInit = function(data) {
+    Object.assign(state, data.options);
+    syncControls();
+    currentPassword = data.password.value;
+    renderPassword(data.password.value);
+    renderStrength(data.password.entropyBits, data.password.strength);
+    renderHistory(data.history || []);
   };
 
-  window.__onCopied = function(ok) {
+  window.__onGenerated = function(data) {
+    currentPassword = data.password.value;
+    renderPassword(data.password.value);
+    renderStrength(data.password.entropyBits, data.password.strength);
+    renderHistory(data.history || []);
+  };
+
+  window.__onHistory = function(entries) {
+    renderHistory(entries || []);
+  };
+
+  window.__onCopied = function(ok, source) {
     if (!ok) return;
+    if (typeof source === 'string' && source.startsWith('hist:')) {
+      const idx = source.slice(5);
+      const row = historyList.querySelector(`.history-row[data-hist-idx="${idx}"]`);
+      if (row) {
+        const meta = row.querySelector('.history-meta');
+        row.classList.add('copied');
+        meta.textContent = 'Copied';
+        setTimeout(() => {
+          row.classList.remove('copied');
+          meta.textContent = meta.dataset.defaultText;
+        }, 1200);
+      }
+      return;
+    }
+
     copyBtn.classList.add('copied');
     copyLabel.textContent = 'Copied';
     copyIcon.innerHTML = ICON_CHECK;
@@ -607,19 +773,15 @@
     }, 1400);
   };
 
-  function setLength(val) {
+  function setLength(val, recordPrevious) {
     state.length = Math.max(8, Math.min(64, Number(val)));
-    lengthSlider.value = String(state.length);
-    lengthValue.textContent = String(state.length);
-    presetBtns.forEach(btn => {
-      btn.classList.toggle('active', Number(btn.dataset.len) === state.length);
-    });
-    requestGenerate();
+    syncControls();
+    requestGenerate(recordPrevious);
   }
 
-  lengthSlider.addEventListener('input', (e) => setLength(e.target.value));
+  lengthSlider.addEventListener('input', (e) => setLength(e.target.value, false));
   presetBtns.forEach(btn => {
-    btn.addEventListener('click', () => setLength(btn.dataset.len));
+    btn.addEventListener('click', () => setLength(btn.dataset.len, true));
   });
 
   const charsetKeys = ['lowercase', 'uppercase', 'digits', 'symbols'];
@@ -631,30 +793,26 @@
         if (activeCount <= 1) return;
       }
       state[key] = !state[key];
-      btn.classList.toggle('on', state[key]);
-      btn.setAttribute('aria-pressed', String(state[key]));
-      requestGenerate();
+      syncControls();
+      requestGenerate(true);
     });
   });
 
-  copyBtn.addEventListener('click', requestCopy);
-  passwordWell.addEventListener('click', requestCopy);
-  regenBtn.addEventListener('click', requestGenerate);
+  copyBtn.addEventListener('click', () => requestCopy(currentPassword, 'main'));
+  passwordWell.addEventListener('click', () => requestCopy(currentPassword, 'main'));
+  regenBtn.addEventListener('click', () => requestGenerate(true));
+  clearHistoryBtn.addEventListener('click', () => sendIpc({ cmd: 'clearHistory' }));
 
+  // Standard keyboard copy (Ctrl+C): copies selected text or the current password.
   window.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.code === 'Space') {
+    if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'c') {
+      const selected = window.getSelection().toString();
       e.preventDefault();
-      requestGenerate();
-    } else if (e.key === 'c' || e.key === 'C') {
-      if (!window.getSelection().toString()) {
-        e.preventDefault();
-        requestCopy();
-      }
+      requestCopy(selected || currentPassword, 'main');
     }
   });
 
-  requestGenerate();
+  sendIpc({ cmd: 'init' });
 </script>
 </body>
 </html>

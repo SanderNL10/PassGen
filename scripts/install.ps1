@@ -37,7 +37,7 @@ New-Item -Path $uninstallKey -Force | Out-Null
 $sizeKb = [int][Math]::Ceiling((Get-Item $exeDest).Length / 1KB)
 Set-ItemProperty -Path $uninstallKey -Name "DisplayName" -Value "Passgen"
 Set-ItemProperty -Path $uninstallKey -Name "DisplayVersion" -Value "0.1.0"
-Set-ItemProperty -Path $uninstallKey -Name "Publisher" -Value "17kShotsss"
+Set-ItemProperty -Path $uninstallKey -Name "Publisher" -Value "SanderNL10"
 Set-ItemProperty -Path $uninstallKey -Name "InstallLocation" -Value $installDir
 Set-ItemProperty -Path $uninstallKey -Name "DisplayIcon" -Value "$exeDest,0"
 Set-ItemProperty -Path $uninstallKey -Name "EstimatedSize" -Value $sizeKb -Type DWord
