@@ -5,7 +5,7 @@
   Pure Rust native desktop app · Zero WebView · Zero Electron · 100% offline</p>
 
   <p>
-    <a href="https://github.com/SanderNL10/passgen/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/SanderNL10/passgen/build.yml?style=flat-square&label=Build&color=18181B" alt="Build Status" /></a>
+    <a href="https://github.com/SanderNL10/PassGen/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/SanderNL10/PassGen/build.yml?style=flat-square&label=Build&color=18181B" alt="Build Status" /></a>
     <img src="https://img.shields.io/badge/Rust-Pure_Native-18181B?style=flat-square&logo=rust&logoColor=white" alt="Pure Rust Native" />
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-18181B?style=flat-square&logo=windows11&logoColor=white" alt="Windows 10/11 x64" />
     <img src="https://img.shields.io/badge/License-MIT-18181B?style=flat-square" alt="MIT License" />
