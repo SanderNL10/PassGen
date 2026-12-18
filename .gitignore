@@ -1,5 +1,6 @@
 /app/target
 /target
+*.exe
 *.WebView2/
 *.log
 

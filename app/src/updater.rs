@@ -53,26 +53,26 @@ pub fn current_version_changelog() -> ChangelogNotes {
         version: format!("v{CURRENT_VERSION}"),
         simple: vec![
             entry(
-                "Sliding tab indicator",
-                "Active sidebar tab indicator now glides smoothly between tabs",
+                "Apple-style icon & Task Manager name",
+                "Redesigned obsidian glass key icon and clean PassGen name in Task Manager",
             ),
             entry(
-                "Smooth open, close and effects",
-                "Window unfolds on open and folds on close, toggles stretch on press, and tab icons bounce when clicked",
+                "Polished effects & sounds",
+                "Effects toggle strictly controls all motion, tab hover slides icon + text, tab switches and history copies play sounds, and Check input reacts on focus",
             ),
             entry(
-                "New trailer and cleaner repo",
-                "Updated README, non-commercial fork-friendly license, and a new animated trailer",
+                "Usability fixes",
+                "Fixed update restart hang, slider-to-preset sync, live entropy & syntax coloring, Ctrl+C focus, and Check tab clear/placeholder",
             ),
         ],
         advanced: vec![
             entry(
-                "UI animations",
-                "Added win-reveal open/close animation, sidebar indicator glide, pill-stretch toggle knob, and slider thumb hover scaling (all gated by Fx.on)",
+                "Hydrogen UX audit fixes",
+                "Exit cleanly after staging update, preserve LengthSlider binding on drag, gate gen_flash/NavItem on Fx.on, wire tab-changed/history/preset sounds, and render entropy/syntax colors",
             ),
             entry(
-                "Faster release builds",
-                "Release profile uses thin LTO and parallel incremental codegen; updated LICENSE to Source-Available Non-Commercial",
+                "Build & packaging",
+                "Root PassGen.exe output in build.bat, opt-level 1 app crate with opt-level 3 dependencies for faster rebuilds",
             ),
         ],
     }

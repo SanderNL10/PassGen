@@ -1,11 +1,9 @@
 ### Simple
-- **Sliding tab indicator:** the active sidebar indicator now glides smoothly between Generator, History, Check, and Settings
-- **Smooth open & close animation:** PassGen unfolds smoothly on open and folds away on close (toggleable via Effects)
-- **Tactile UI effects:** toggles stretch smoothly on press, tab icons bounce softly on click, and the length slider thumb scales on hover
-- **New animated trailer & cleaner repo:** redesigned README, new beat-matched 16s trailer, and a fork-friendly non-commercial license
+- **Apple-style icon & Task Manager name:** new obsidian glass key icon across the app and clean `PassGen` name in Windows Task Manager
+- **Polished effects & sounds:** Effects switch now strictly controls every animation; tab hover smoothly slides icon + text; tab switches, presets, and history copies play subtle sounds; Check input reacts smoothly on focus
+- **Usability fixes:** fixed update restart hang, fixed slider-to-preset sync, restored live entropy readout & character syntax coloring, fixed `Ctrl+C` focus, and added placeholder + Clear button on the Check tab
 
 ### Advanced
-- **Animations (`Fx.on`):** added `win-reveal` open/close unfold, animated sidebar indicator bar, pill-stretch `OptionToggle` knob, and springy `NavItem` icon feedback
-- **Faster release builds:** `[profile.release]` switched to thin LTO + parallel incremental codegen
-- **License & cleanup:** switched `LICENSE` to Source-Available Non-Commercial (fork/modify OK for personal/non-commercial use; no commercial use or reselling) and removed unused repo files
+- **Hydrogen UX audit fixes:** quit cleanly after spawning staged update helper, avoid overwriting `LengthSlider.value` binding on drag, gate `gen_flash` and `NavItem` hover/press offsets strictly on `Fx.on`, match close timer (`220ms`) to `win-reveal`, and render `entropy-sub` + `HistoryRow.entropy-label`
+- **Faster builds & root binary:** `[profile.release]` uses `opt-level = 1` on app crate with `opt-level = 3` on dependencies, and `build.bat` outputs `PassGen.exe` directly in the repository root
 - **Verified locally:** `cargo fmt --check`, `cargo clippy --profile release-fast --all-targets -- -D warnings`, 20/20 tests, and release build

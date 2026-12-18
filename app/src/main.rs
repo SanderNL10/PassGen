@@ -267,6 +267,10 @@ fn wire_titlebar_callbacks(ui: &MainWindow) {
         }
     });
 
+    ui.on_tab_changed(|| {
+        sfx::play(sfx::Sound::Tap);
+    });
+
     let uw = ui.as_weak();
     ui.on_window_minimize(move || {
         if let Some(u) = uw.upgrade() {
@@ -280,7 +284,7 @@ fn wire_titlebar_callbacks(ui: &MainWindow) {
             if u.global::<Fx>().get_on() {
                 u.set_win_reveal(0.0);
                 let uw2 = uw.clone();
-                Timer::single_shot(Duration::from_millis(165), move || {
+                Timer::single_shot(Duration::from_millis(220), move || {
                     if let Some(u2) = uw2.upgrade() {
                         let _ = u2.hide();
                     }
@@ -306,17 +310,19 @@ fn wire_generator_callbacks(
         if let Some(u) = uw.upgrade() {
             sync_all_ui(&u, &state);
             sfx::play(sfx::Sound::Tap);
-            u.set_gen_flash(true);
-            let uw2 = uw.clone();
-            flash.start(
-                TimerMode::SingleShot,
-                Duration::from_millis(140),
-                move || {
-                    if let Some(u) = uw2.upgrade() {
-                        u.set_gen_flash(false);
-                    }
-                },
-            );
+            if u.global::<Fx>().get_on() {
+                u.set_gen_flash(true);
+                let uw2 = uw.clone();
+                flash.start(
+                    TimerMode::SingleShot,
+                    Duration::from_millis(220),
+                    move || {
+                        if let Some(u) = uw2.upgrade() {
+                            u.set_gen_flash(false);
+                        }
+                    },
+                );
+            }
         }
     });
 
@@ -351,8 +357,13 @@ fn wire_generator_callbacks(
     let c = Rc::clone(ctrl);
     ui.on_set_length_preset(move |len| {
         let mut state = c.borrow_mut();
-        state.options.length = usize::try_from(len).unwrap_or(16);
+        let new_len = usize::try_from(len).unwrap_or(16);
+        if state.options.length == new_len {
+            return;
+        }
+        state.options.length = new_len;
         storage::save(state.options);
+        sfx::play(sfx::Sound::Tap);
         let _ = state.regenerate(true, format_timestamp());
         if let Some(u) = uw.upgrade() {
             sync_all_ui(&u, &state);
@@ -408,6 +419,7 @@ fn wire_history_callbacks(
             return;
         };
         if copy_to_clipboard(&val) {
+            sfx::play(sfx::Sound::Success);
             for item in &mut state.history {
                 item.copied = false;
             }
@@ -442,6 +454,7 @@ fn wire_history_callbacks(
     ui.on_clear_history(move || {
         let mut state = c.borrow_mut();
         state.clear_history();
+        sfx::play(sfx::Sound::Tap);
         if let Some(u) = uw.upgrade() {
             sync_history_ui(&u, &state);
         }
@@ -524,6 +537,7 @@ fn spawn_update_check(tx: std::sync::mpsc::Sender<updater::UpdateEvent>, manual:
 
 /// Checks GitHub for a newer release at startup and drives the Updates tab.
 #[cfg(windows)]
+#[allow(clippy::too_many_lines)]
 fn wire_updates(ui: &MainWindow) -> Rc<Timer> {
     use std::path::PathBuf;
     use std::sync::mpsc;
@@ -540,11 +554,18 @@ fn wire_updates(ui: &MainWindow) -> Rc<Timer> {
         let (pending, staged, tx) = (pending.clone(), staged.clone(), tx);
         ui.on_update_action(move || {
             let Some(ui) = weak.upgrade() else { return };
+            sfx::play(sfx::Sound::Tap);
             ui.set_update_busy(true);
             if let Some(path) = staged.borrow().clone() {
-                if let Err(e) = updater::apply_staged_update_and_relaunch(&path) {
-                    ui.set_update_status(e.into());
-                    ui.set_update_busy(false);
+                match updater::apply_staged_update_and_relaunch(&path) {
+                    Ok(()) => {
+                        let _ = ui.hide();
+                        let _ = slint::quit_event_loop();
+                    }
+                    Err(e) => {
+                        ui.set_update_status(e.into());
+                        ui.set_update_busy(false);
+                    }
                 }
             } else if let Some(info) = pending.borrow().clone() {
                 ui.set_update_status(format!("Downloading {}", info.tag).into());

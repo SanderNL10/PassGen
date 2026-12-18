@@ -28,74 +28,83 @@ export component NavItem inherits Rectangle {
         spacing: 10px;
         alignment: space-between;
 
-        HorizontalLayout {
-            spacing: 10px;
-            alignment: start;
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 36px;
 
-            // Minimal geometric icon (key for Generator, clock for History)
-            Rectangle {
-                width: 16px;
+            HorizontalLayout {
+                x: Fx.on ? (root.icon-kick ? 4px : ta.has-hover ? 3px : 0px) : 0px;
+                y: 0px;
                 height: 36px;
+                spacing: 10px;
+                alignment: start;
+                animate x { duration: Fx.on ? 170ms : 0ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1.0); }
+
+                // Minimal geometric icon (key for Generator, clock for History)
                 Rectangle {
                     width: 16px;
                     height: 36px;
-                    x: root.icon-kick ? 2.5px : ta.has-hover ? 1px : 0px;
-                    y: root.icon-kick ? -2px : ta.pressed ? 1px : 0px;
-                    animate x, y { duration: Fx.on ? 170ms : 0ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1.0); }
-                if icon == 0 : Path {
-                    width: 15px;
-                    height: 15px;
-                    x: 0.5px;
-                    y: 10.5px;
-                    viewbox-width: 24;
-                    viewbox-height: 24;
-                    stroke: active ? Theme.text-primary : Theme.text-secondary;
-                    stroke-width: 1.7px;
-                    commands: "M 7.5 11 A 4.5 4.5 0 1 0 7.5 20 A 4.5 4.5 0 1 0 7.5 11 Z M 11 12.5 L 20.5 3 M 16 7.5 L 19 10.5 M 18.5 5 L 21 7.5";
+                    Rectangle {
+                        width: 16px;
+                        height: 36px;
+                        x: Fx.on ? (root.icon-kick ? 1.5px : 0px) : 0px;
+                        y: Fx.on ? (root.icon-kick ? -2px : ta.pressed ? 1px : 0px) : 0px;
+                        animate x, y { duration: Fx.on ? 170ms : 0ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1.0); }
+                    if icon == 0 : Path {
+                        width: 15px;
+                        height: 15px;
+                        x: 0.5px;
+                        y: 10.5px;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        stroke: active ? Theme.text-primary : Theme.text-secondary;
+                        stroke-width: 1.7px;
+                        commands: "M 7.5 11 A 4.5 4.5 0 1 0 7.5 20 A 4.5 4.5 0 1 0 7.5 11 Z M 11 12.5 L 20.5 3 M 16 7.5 L 19 10.5 M 18.5 5 L 21 7.5";
+                    }
+                    if icon == 1 : Path {
+                        width: 15px;
+                        height: 15px;
+                        x: 0.5px;
+                        y: 10.5px;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        stroke: active ? Theme.text-primary : Theme.text-secondary;
+                        stroke-width: 1.7px;
+                        commands: "M 3 12 A 9 9 0 1 0 12 3 A 9 9 0 0 0 5.3 6 L 3 8 M 3 3 L 3 8 L 8 8 M 12 7 L 12 12 L 15.5 14";
+                    }
+                    if icon == 2 : Path {
+                        width: 15px;
+                        height: 15px;
+                        x: 0.5px;
+                        y: 10.5px;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        stroke: active ? Theme.text-primary : Theme.text-secondary;
+                        stroke-width: 1.7px;
+                        commands: "M 12 3 L 20 6 L 20 12 C 20 16.5 16.5 19.8 12 21 C 7.5 19.8 4 16.5 4 12 L 4 6 Z M 8.5 12 L 11 14.5 L 15.5 10";
+                    }
+                    if icon == 3 : Path {
+                        width: 15px;
+                        height: 15px;
+                        x: 0.5px;
+                        y: 10.5px;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        stroke: active ? Theme.text-primary : Theme.text-secondary;
+                        stroke-width: 1.7px;
+                        commands: "M 12 4 L 12 15 M 7 10 L 12 15 L 17 10 M 5 20 L 19 20";
+                    }
+                    }
                 }
-                if icon == 1 : Path {
-                    width: 15px;
-                    height: 15px;
-                    x: 0.5px;
-                    y: 10.5px;
-                    viewbox-width: 24;
-                    viewbox-height: 24;
-                    stroke: active ? Theme.text-primary : Theme.text-secondary;
-                    stroke-width: 1.7px;
-                    commands: "M 3 12 A 9 9 0 1 0 12 3 A 9 9 0 0 0 5.3 6 L 3 8 M 3 3 L 3 8 L 8 8 M 12 7 L 12 12 L 15.5 14";
-                }
-                if icon == 2 : Path {
-                    width: 15px;
-                    height: 15px;
-                    x: 0.5px;
-                    y: 10.5px;
-                    viewbox-width: 24;
-                    viewbox-height: 24;
-                    stroke: active ? Theme.text-primary : Theme.text-secondary;
-                    stroke-width: 1.7px;
-                    commands: "M 12 3 L 20 6 L 20 12 C 20 16.5 16.5 19.8 12 21 C 7.5 19.8 4 16.5 4 12 L 4 6 Z M 8.5 12 L 11 14.5 L 15.5 10";
-                }
-                if icon == 3 : Path {
-                    width: 15px;
-                    height: 15px;
-                    x: 0.5px;
-                    y: 10.5px;
-                    viewbox-width: 24;
-                    viewbox-height: 24;
-                    stroke: active ? Theme.text-primary : Theme.text-secondary;
-                    stroke-width: 1.7px;
-                    commands: "M 12 4 L 12 15 M 7 10 L 12 15 L 17 10 M 5 20 L 19 20";
-                }
-                }
-            }
 
-            Text {
-                text: root.label;
-                font-size: 14px;
-                font-weight: 500;
-                color: active ? Theme.text-primary : Theme.text-secondary;
-                animate color { duration: Fx.fast; }
-                vertical-alignment: center;
+                Text {
+                    text: root.label;
+                    font-size: 14px;
+                    font-weight: 500;
+                    color: active ? Theme.text-primary : Theme.text-secondary;
+                    animate color { duration: Fx.fast; }
+                    vertical-alignment: center;
+                }
             }
         }
 
@@ -177,14 +186,14 @@ export component OptionToggle inherits Rectangle {
             }
         }
 
-        // On/off switch: white track when on, dark track when off, with tactile pill-stretch knob.
+        // On/off switch: smooth spring ON & OFF glide + tactile pill-stretch knob.
         Rectangle {
             width: 32px;
             height: 18px;
             y: (parent.height - self.height) / 2;
             border-radius: 9px;
-            background: on ? Theme.text-primary : #f5f5f71f;
-            animate background { duration: Fx.fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+            background: on ? Theme.text-primary : (ta.has-hover ? #f5f5f72e : #f5f5f71f);
+            animate background { duration: Fx.on ? 170ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
             Rectangle {
                 property <length> knob-w: (Fx.on && ta.pressed) ? 16px : 12px;
                 width: knob-w;
@@ -192,8 +201,8 @@ export component OptionToggle inherits Rectangle {
                 y: 3px;
                 x: on ? (parent.width - knob-w - 3px) : 3px;
                 border-radius: 6px;
-                background: on ? Theme.bg-main : Theme.text-muted;
-                animate x, width, background { duration: Fx.on ? 175ms : 0ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1.0); }
+                background: on ? Theme.bg-main : (ta.has-hover ? Theme.text-secondary : Theme.text-muted);
+                animate x, width, background { duration: Fx.on ? 190ms : 0ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1.0); }
             }
         }
 
@@ -294,12 +303,11 @@ export component LengthSlider inherits Rectangle {
         mouse-cursor: pointer;
         function update-from-x(px: length) {
             if (root.width > 16px) {
-                root.value = clamp(
+                root.changed(clamp(
                     round(((px - 8px) / (root.width - 16px)) * (root.max-val - root.min-val)) + root.min-val,
                     root.min-val,
                     root.max-val
-                );
-                root.changed(root.value);
+                ));
             }
         }
         pointer-event(ev) => {

@@ -25,8 +25,7 @@ if errorlevel 1 (
 )
 popd
 
-if not exist "%~dp0dist" mkdir "%~dp0dist"
-copy /Y "%~dp0app\target\release\PassGen.exe" "%~dp0dist\PassGen.exe" >nul
+copy /Y "%~dp0app\target\release\PassGen.exe" "%~dp0PassGen.exe" >nul
 echo.
-echo [OK] Built dist\PassGen.exe
+echo [OK] Built PassGen.exe
 endlocal

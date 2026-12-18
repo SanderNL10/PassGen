@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="app/assets/logo.svg" width="72" height="72" alt="PassGen icon" />
+  <img src="app/assets/logo.svg" width="80" height="80" alt="PassGen icon" />
   <h1>PassGen Password Generator</h1>
   <p><strong>Free password generator and local password strength checker for Windows 10 &amp; 11.</strong><br />
   Generate unbiased 8–64 character passwords with Windows' OS CSPRNG, check crack time and what to fix locally on your PC.<br />
@@ -10,6 +10,7 @@
     <a href="https://sourceforge.net/projects/passgen-win/"><img src="https://img.shields.io/badge/Download-SourceForge-111111?style=flat-square&logo=sourceforge&logoColor=white" alt="Download on SourceForge" /></a>
     <a href="https://github.com/SanderNL10/PassGen/releases/latest"><img src="https://img.shields.io/github/v/release/SanderNL10/PassGen?style=flat-square&color=222222&label=Release" alt="Latest Release" /></a>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-222222?style=flat-square" alt="Windows 10/11 x64" />
+    <img src="https://img.shields.io/badge/Rust%20%2B%20Slint-Native-222222?style=flat-square&logo=rust&logoColor=white" alt="Rust + Slint" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-Non--Commercial-222222?style=flat-square" alt="Non-Commercial License" /></a>
   </p>
 
@@ -22,49 +23,59 @@
 
 ---
 
-## Highlights
+## Why PassGen?
 
-| Feature | What it does |
+Creating strong passwords shouldn't mean trusting a website in your browser or waiting on a heavy desktop wrapper. **PassGen** opens instantly as a single portable Windows executable, generates cryptographically unbiased passwords using Windows' own kernel CSPRNG, and checks your existing passwords completely locally.
+
+| Feature | Details |
 | :--- | :--- |
 | **OS CSPRNG (8–64 chars)** | Backed by Windows' hardware-seeded `ProcessPrng` (`getrandom`) with rejection sampling and Fisher-Yates shuffling — zero modulo bias. |
-| **Local Password Check** | Type any password to see estimated brute-force crack time, safety tier, and plain fix tips. Runs locally on your PC — nothing typed is stored or sent. |
-| **Readable Controls** | One-click toggles for lowercase, uppercase, digits, symbols, and excluding ambiguous characters (`0 O 1 l I`), plus `Ctrl+C` copy. |
-| **Safe Session History** | Keeps the last 50 generated passwords in memory with entropy and timestamps — wiped on exit and never written to disk. |
-| **Private by Design** | No account, no ads, no telemetry. The only network connection checks GitHub Releases for updates, installing only when you click (`SHA-256` verified). |
-| **Portable Windows App** | Single `PassGen.exe` with optional Start Menu and Windows Search registration, smooth UI effects, and optional subtle sounds. |
+| **Live Entropy & Syntax Colors** | Distinct subtle tinting for letters, digits, and symbols with live bit-strength (`Weak`, `Fair`, `Strong`, `Maximum` — up to `392 bits`). |
+| **Local Password Check** | Type or paste any password to see estimated brute-force crack time (10 billion guesses/sec), safety tier, and plain fix tips — nothing is stored or sent anywhere. |
+| **Safe Session History** | Keeps the last 50 generated passwords in memory with entropy and timestamps so you never lose a signup password — wiped on exit and never written to disk. |
+| **Private by Design** | No account, no ads, no telemetry. Only your UI preferences (length, toggles, effects, sounds) are stored in `%APPDATA%\Passgen\config.json`. The only network call checks GitHub Releases for updates (`SHA-256` verified, installs only when you click). |
+| **Tactile Native UI** | Smooth paper-unfold open/close, sliding tab indicator, spring toggles, subtle sound feedback, and `Ctrl+C` copy — toggle **Effects** or **Sounds** anytime in Settings. |
 
 ---
 
 ## Cryptographic Pipeline
 
-Every generated password goes through four steps in [`app/src/generator.rs`](app/src/generator.rs):
+Every generated password goes through four verifiable stages in [`app/src/generator.rs`](app/src/generator.rs):
 
-1. **OS Entropy:** 64-bit random words from Windows `ProcessPrng` via `getrandom`.
-2. **Rejection Sampling:** Eliminates modulo bias across any character pool size.
-3. **Class Guarantee & Shuffle:** Includes at least one character from each enabled set, then applies an unbiased CSPRNG Fisher-Yates shuffle.
-4. **Live Entropy:** Computes exact bit strength (`length × log₂(pool_size)`) up to **392 bits** at 64 characters.
+1. **OS Entropy:** Reads 64-bit random words from Windows `ProcessPrng` via `getrandom`.
+2. **Rejection Sampling:** Maps each value into `0..pool_size` by rejecting values above `u64::MAX - (u64::MAX % pool_size)`, eliminating modulo bias completely.
+3. **Class Guarantee & Shuffle:** Picks one character from each enabled set (lowercase, uppercase, digits, symbols), fills the remaining length uniformly, then runs an unbiased CSPRNG Fisher-Yates shuffle.
+4. **Live Entropy:** Computes exact bit strength (`length × log₂(pool_size)`), reaching **392 bits** at 64 characters with all sets enabled.
 
 ---
 
 ## Quick Start
 
 1. Download `PassGen.exe` from [GitHub Releases](https://github.com/SanderNL10/PassGen/releases/latest) or [SourceForge](https://sourceforge.net/projects/passgen-win/).
-2. Run `PassGen.exe` — no installer or admin rights needed.
-3. Press `Ctrl+C` to copy, or switch to **Check** to test any existing password locally.
+2. Run `PassGen.exe` — no installer or admin privileges required.
+3. Press `Ctrl+C` (or click the password) to copy, or open **Check** to test any existing password locally.
 
-> Windows SmartScreen may warn on unsigned executables (*More info → Run anyway*). You can audit `app/src/` or build `PassGen.exe` yourself below.
+> Windows SmartScreen may warn on unsigned executables (*More info → Run anyway*). You can audit every line under `app/src/` or build `PassGen.exe` yourself below.
 
 ---
 
-## Building from Source
+## Project Layout & Building
+
+```text
+├── app/
+│   ├── src/          # Rust engine (generator, local checker, storage, sfx, updater, win_app)
+│   ├── ui/           # Modular Slint UI (theme, widgets, generator/history/check/settings tabs)
+│   └── assets/       # Apple-style obsidian icons (passgen.ico, passgen_icon.png, logo.svg)
+├── docs/             # Release notes & 1080p trailer media
+├── build.bat         # Runs fmt, clippy, 20 tests, and builds PassGen.exe in repo root
+└── LICENSE           # Source-Available Non-Commercial License
+```
 
 Requires Windows 10/11 (`x64`) and stable [Rust](https://rustup.rs/) (MSVC toolchain):
 
 ```bat
 build.bat
 ```
-
-`build.bat` runs `cargo fmt --check`, `cargo clippy --profile release-fast --all-targets -- -D warnings`, `cargo test --profile release-fast`, and builds `dist\PassGen.exe` in release mode.
 
 ---
 

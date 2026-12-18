@@ -28,24 +28,61 @@ export component CheckTab inherits VerticalLayout {
     Rectangle {
         height: 48px;
         border-radius: 10px;
-        background: Theme.well;
+        background: check-input.has-focus ? #1a1a1f : (Fx.on && input-ta.has-hover) ? #16161a : Theme.well;
         border-width: 1px;
-        border-color: check-input.has-focus ? Theme.hairline-strong : Theme.hairline;
+        border-color: check-input.has-focus ? Theme.text-primary : (Fx.on && input-ta.has-hover) ? Theme.hairline-strong : Theme.hairline;
+        animate background, border-color { duration: Fx.on ? 150ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+
+        input-ta := TouchArea {
+            mouse-cursor: text;
+            clicked => { check-input.focus(); }
+        }
 
         HorizontalLayout {
             padding-left: 14px;
             padding-right: 8px;
             spacing: 8px;
 
-            check-input := TextInput {
+            Rectangle {
                 horizontal-stretch: 1;
-                text <=> root.check-text;
-                vertical-alignment: center;
-                font-family: "Cascadia Mono";
-                font-size: 15px;
-                color: Theme.text-primary;
-                input-type: root.check-reveal ? InputType.text : InputType.password;
-                edited => { root.check-changed(self.text); }
+                height: 48px;
+
+                if root.check-text == "" : Text {
+                    x: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    text: "Type or paste a password...";
+                    font-family: "Cascadia Mono";
+                    font-size: 14px;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                }
+
+                check-input := TextInput {
+                    x: (Fx.on && check-input.has-focus) ? 3px : 0px;
+                    width: parent.width - 4px;
+                    height: parent.height;
+                    text <=> root.check-text;
+                    vertical-alignment: center;
+                    font-family: "Cascadia Mono";
+                    font-size: 15px;
+                    color: Theme.text-primary;
+                    input-type: root.check-reveal ? InputType.text : InputType.password;
+                    animate x { duration: Fx.on ? 140ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+                    edited => { root.check-changed(self.text); }
+                }
+            }
+
+            if root.check-text != "" : ActionBtn {
+                y: 8px;
+                horizontal-stretch: 0;
+                width: 68px;
+                label: "Clear";
+                ghost: true;
+                clicked => {
+                    root.check-text = "";
+                    root.check-changed("");
+                }
             }
 
             ActionBtn {
@@ -122,7 +159,7 @@ export component CheckTab inherits VerticalLayout {
                             }
                         }
                     }
-                    Text { text: f.label; font-size: 14px; color: Theme.text-primary; vertical-alignment: center; }
+                    Text { text: f.label; font-size: 14px; color: Theme.text-primary; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
                 }
             }
         }

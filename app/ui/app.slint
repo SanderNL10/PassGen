@@ -48,7 +48,7 @@ export component MainWindow inherits Window {
     in-out property <bool> opt-symbols: false;
     in-out property <bool> opt-no-ambiguous: false;
     in-out property <bool> copied-main: false;
-    in-out property <string> version-label: "v0.4.2";
+    in-out property <string> version-label: "v0.4.3";
     in-out property <[HistoryRow]> history-items: [];
     in-out property <int> history-count: 0;
     in-out property <float> win-reveal: 1.0;
@@ -63,16 +63,19 @@ export component MainWindow inherits Window {
     callback toggle-option(string);
     callback copy-history-row(int);
     callback clear-history();
+    callback tab-changed();
 
     property <color> strength-color: strength-level <= 1 ? Theme.bad
         : strength-level == 2 ? Theme.warn
         : Theme.ok;
 
+    init => { key-scope.focus(); }
+
     key-scope := FocusScope {
         width: 100%;
         height: 100%;
         key-pressed(event) => {
-            if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && (event.text == "c" || event.text == "C")) {
+            if (root.active-tab == 0 && event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && (event.text == "c" || event.text == "C")) {
                 root.copy-current();
                 return accept;
             }
@@ -202,10 +205,10 @@ export component MainWindow inherits Window {
 
                         VerticalLayout {
                             spacing: 4px;
-                            NavItem { label: "Generator"; active: root.active-tab == 0; icon: 0; clicked => { root.active-tab = 0; } }
-                            NavItem { label: "History"; badge: root.history-count; active: root.active-tab == 1; icon: 1; clicked => { root.active-tab = 1; } }
-                            NavItem { label: "Check"; active: root.active-tab == 2; icon: 2; clicked => { root.active-tab = 2; } }
-                            NavItem { label: "Settings"; badge: root.update-can-install ? "1" : ""; active: root.active-tab == 3; icon: 3; clicked => { root.active-tab = 3; } }
+                            NavItem { label: "Generator"; active: root.active-tab == 0; icon: 0; clicked => { if root.active-tab != 0 { root.active-tab = 0; root.tab-changed(); } } }
+                            NavItem { label: "History"; badge: root.history-count; active: root.active-tab == 1; icon: 1; clicked => { if root.active-tab != 1 { root.active-tab = 1; root.tab-changed(); } } }
+                            NavItem { label: "Check"; active: root.active-tab == 2; icon: 2; clicked => { if root.active-tab != 2 { root.active-tab = 2; root.tab-changed(); } } }
+                            NavItem { label: "Settings"; badge: root.update-can-install ? "1" : ""; active: root.active-tab == 3; icon: 3; clicked => { if root.active-tab != 3 { root.active-tab = 3; root.tab-changed(); } } }
                         }
 
                         VerticalLayout {
@@ -245,6 +248,7 @@ export component MainWindow inherits Window {
                         password-chars: root.password-chars;
                         password-text: root.password-text;
                         length-val: root.length-val;
+                        entropy-sub: root.entropy-sub;
                         strength-level: root.strength-level;
                         strength-color: root.strength-color;
                         opt-lower: root.opt-lower;

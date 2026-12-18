@@ -1,6 +1,6 @@
 [package]
 name = "passgen"
-version = "0.4.2"
+version = "0.4.3"
 edition = "2024"
 description = "Pure Rust minimalist, cryptographically secure password generator for Windows 10 and 11"
 license-file = "../LICENSE"
@@ -63,7 +63,7 @@ module_name_repetitions = "allow"
 cast_precision_loss = "allow"
 
 [profile.release]
-opt-level = 2
+opt-level = 1
 lto = false
 codegen-units = 32
 incremental = true
