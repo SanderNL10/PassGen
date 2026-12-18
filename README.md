@@ -8,6 +8,7 @@
     <img src="https://img.shields.io/badge/Rust-Pure_Native-18181B?style=flat-square&logo=rust&logoColor=white" alt="Pure Rust Native" />
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-18181B?style=flat-square&logo=windows11&logoColor=white" alt="Windows 10/11 x64" />
     <img src="https://img.shields.io/badge/License-MIT-18181B?style=flat-square" alt="MIT License" />
+    <a href="https://sourceforge.net/projects/passgen-win/"><img src="https://img.shields.io/badge/Download-SourceForge-18181B?style=flat-square&logo=sourceforge&logoColor=white" alt="Download on SourceForge" /></a>
   </p>
 
   <br />
@@ -57,7 +58,7 @@ Every password passes through a four-stage cryptographic pipeline inside [`app/s
 
 ## Quick Start
 
-1. Download `PassGen.exe` from [Releases](https://github.com/SanderNL10/PassGen/releases/latest) (or build it yourself below).
+1. Download `PassGen.exe` from [Releases](https://github.com/SanderNL10/PassGen/releases/latest) or [SourceForge](https://sourceforge.net/projects/passgen-win/) (or build it yourself below).
 2. Run `PassGen.exe` — no installer wizard or administrator privileges required.
 3. On first launch, PassGen registers itself in **Windows Search**, **Start Menu**, `Win+R` (`passgen`), and **Settings → Apps → Installed apps** (clean one-click uninstall included).
 
