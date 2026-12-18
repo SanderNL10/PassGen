@@ -53,36 +53,22 @@ pub fn current_version_changelog() -> ChangelogNotes {
         version: format!("v{CURRENT_VERSION}"),
         simple: vec![
             entry(
-                "Password check",
-                "New Check tab: type a password and see how long it takes to crack, from Extremely Unsafe to Very Safe",
+                "New icon",
+                "A white key on a fully black background, with no white tile around it",
             ),
             entry(
-                "Updates",
-                "PassGen now finds new versions and updates itself in one click",
-            ),
-            entry("What's new", "Every update lists its changes in Settings"),
-            entry("Easier to read", "Larger, brighter text everywhere"),
-            entry(
-                "Neutral dark theme",
-                "A pure neutral grey instead of the cold near-black",
+                "Clearer listing",
+                "Shorter name and a plain description of what PassGen does",
             ),
         ],
         advanced: vec![
             entry(
-                "Crack-time estimate",
-                "Offline estimate from the character pool, with repeats, runs (abc, 321) and the most-used passwords counted as weak; assumes 10 billion guesses per second",
+                "Icon files",
+                "passgen.ico (16, 24, 32, 48, 64 and 256 px), the window icon and logo.svg redrawn on solid black",
             ),
             entry(
-                "Safe updates",
-                "Downloads only from official GitHub releases, checks the SHA-256 and the EXE header, then swaps the file and restarts",
-            ),
-            entry(
-                "Release notes",
-                "GitHub releases are built in CI and list every change plus the SHA-256",
-            ),
-            entry(
-                "Readability",
-                "Secondary text raised to 12.5 px and brighter tones; fewer helper lines",
+                "Docs",
+                "README top, GitHub description and topics rewritten; every claim checked against the code",
             ),
         ],
     }
