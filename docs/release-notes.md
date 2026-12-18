@@ -9,5 +9,5 @@
 ### Advanced
 - **Crack-time estimate:** offline, from the character pool, with repeats, runs, common words, years and the most-used passwords counted as weak; assumes 10 billion guesses per second
 - **Safe updates:** downloads only official GitHub releases, checks SHA-256 and the EXE header, then swaps the file and restarts
-- **Release notes:** CI builds every tagged release and lists all changes plus the SHA-256
+- **Local releases:** every release is built and tested locally and lists all changes plus the SHA-256
 - **Faster builds:** `release-fast` profile for lint and tests; shipped builds keep full LTO
