@@ -1,6 +1,6 @@
 [package]
 name = "passgen"
-version = "0.4.3"
+version = "0.4.4"
 edition = "2024"
 description = "Pure Rust minimalist, cryptographically secure password generator for Windows 10 and 11"
 license-file = "../LICENSE"

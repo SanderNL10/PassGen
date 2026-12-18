@@ -52,7 +52,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::error::Error;
 use std::rc::Rc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use ui_gen::{ChangeRow, CharCell, Fx, HistoryRow, MainWindow};
 
 const MAX_HISTORY: usize = 50;
@@ -155,7 +155,40 @@ impl AppController {
     }
 }
 
+#[cfg(windows)]
+#[allow(unsafe_code)]
 fn format_timestamp() -> String {
+    #[repr(C)]
+    struct SystemTimeWin {
+        year: u16,
+        month: u16,
+        day_of_week: u16,
+        day: u16,
+        hour: u16,
+        minute: u16,
+        second: u16,
+        milliseconds: u16,
+    }
+    unsafe extern "system" {
+        fn GetLocalTime(st: *mut SystemTimeWin);
+    }
+    let mut st = SystemTimeWin {
+        year: 0,
+        month: 0,
+        day_of_week: 0,
+        day: 0,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        milliseconds: 0,
+    };
+    unsafe { GetLocalTime(&raw mut st) };
+    format!("{:02}:{:02}:{:02}", st.hour, st.minute, st.second)
+}
+
+#[cfg(not(windows))]
+fn format_timestamp() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());

@@ -219,11 +219,12 @@ pub fn findings(password: &str) -> Vec<(String, bool)> {
     if chars.windows(4).any(|w| matches!(w, ['1', '9', a, b] | ['2', '0', a, b] if a.is_ascii_digit() && b.is_ascii_digit())) {
         bad.push("Contains a year".to_owned());
     }
-    let runs = chars
-        .windows(2)
-        .filter(|w| (i64::from(u32::from(w[1])) - i64::from(u32::from(w[0]))).abs() <= 1)
-        .count();
-    if runs >= 2 {
+    let has_run = chars.windows(3).any(|w| {
+        let d1 = i64::from(u32::from(w[1])) - i64::from(u32::from(w[0]));
+        let d2 = i64::from(u32::from(w[2])) - i64::from(u32::from(w[1]));
+        (d1 == 0 && d2 == 0) || (d1 == 1 && d2 == 1) || (d1 == -1 && d2 == -1)
+    });
+    if has_run {
         bad.push("Repeated or sequential characters".to_owned());
     }
     let classes = [
