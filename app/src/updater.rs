@@ -53,22 +53,26 @@ pub fn current_version_changelog() -> ChangelogNotes {
         version: format!("v{CURRENT_VERSION}"),
         simple: vec![
             entry(
-                "New icon",
-                "A white key on a fully black background, with no white tile around it",
+                "Sliding tab indicator",
+                "Active sidebar tab indicator now glides smoothly between tabs",
             ),
             entry(
-                "Clearer listing",
-                "Shorter name and a plain description of what PassGen does",
+                "Smooth open, close and effects",
+                "Window unfolds on open and folds on close, toggles stretch on press, and tab icons bounce when clicked",
+            ),
+            entry(
+                "New trailer and cleaner repo",
+                "Updated README, non-commercial fork-friendly license, and a new animated trailer",
             ),
         ],
         advanced: vec![
             entry(
-                "Icon files",
-                "passgen.ico (16, 24, 32, 48, 64 and 256 px), the window icon and logo.svg redrawn on solid black",
+                "UI animations",
+                "Added win-reveal open/close animation, sidebar indicator glide, pill-stretch toggle knob, and slider thumb hover scaling (all gated by Fx.on)",
             ),
             entry(
-                "Docs",
-                "README top, GitHub description and topics rewritten; every claim checked against the code",
+                "Faster release builds",
+                "Release profile uses thin LTO and parallel incremental codegen; updated LICENSE to Source-Available Non-Commercial",
             ),
         ],
     }

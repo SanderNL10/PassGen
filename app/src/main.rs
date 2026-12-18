@@ -277,7 +277,17 @@ fn wire_titlebar_callbacks(ui: &MainWindow) {
     let uw = ui.as_weak();
     ui.on_window_close(move || {
         if let Some(u) = uw.upgrade() {
-            let _ = u.hide();
+            if u.global::<Fx>().get_on() {
+                u.set_win_reveal(0.0);
+                let uw2 = uw.clone();
+                Timer::single_shot(Duration::from_millis(165), move || {
+                    if let Some(u2) = uw2.upgrade() {
+                        let _ = u2.hide();
+                    }
+                });
+            } else {
+                let _ = u.hide();
+            }
         }
     });
 }
@@ -678,6 +688,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         updater::trim_working_set,
     );
     sfx::warm();
+
+    if ui.global::<Fx>().get_on() {
+        ui.set_win_reveal(0.0);
+        let uw = ui.as_weak();
+        Timer::single_shot(Duration::from_millis(20), move || {
+            if let Some(u) = uw.upgrade() {
+                u.set_win_reveal(1.0);
+            }
+        });
+    }
 
     ui.run()?;
     Ok(())

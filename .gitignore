@@ -6,3 +6,7 @@
 # Local release builds
 dist/
 brag-output/
+
+# Local tooling
+.antigravityignore
+release.ps1

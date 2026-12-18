@@ -51,19 +51,20 @@ component NavItem inherits Rectangle {
     in property <int> icon: 0; // 0 key, 1 clock, 2 shield, 3 update
     callback clicked();
 
+    property <bool> icon-kick: false;
+    kick-timer := Timer {
+        interval: 150ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.icon-kick = false;
+        }
+    }
+
     height: 36px;
     border-radius: 8px;
     background: active ? Theme.raised : ta.has-hover ? #f5f5f70d : transparent;
-    animate background { duration: Fx.fast; }
-
-    if active : Rectangle {
-        x: 0px;
-        y: 8px;
-        width: 3px;
-        height: parent.height - 16px;
-        border-radius: 2px;
-        background: Theme.text-primary;
-    }
+    animate background { duration: Fx.fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
 
     HorizontalLayout {
         padding-left: 12px;
@@ -79,6 +80,12 @@ component NavItem inherits Rectangle {
             Rectangle {
                 width: 16px;
                 height: 36px;
+                Rectangle {
+                    width: 16px;
+                    height: 36px;
+                    x: root.icon-kick ? 2.5px : ta.has-hover ? 1px : 0px;
+                    y: root.icon-kick ? -2px : ta.pressed ? 1px : 0px;
+                    animate x, y { duration: Fx.on ? 170ms : 0ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1.0); }
                 if icon == 0 : Path {
                     width: 15px;
                     height: 15px;
@@ -101,7 +108,7 @@ component NavItem inherits Rectangle {
                     stroke-width: 1.7px;
                     commands: "M 3 12 A 9 9 0 1 0 12 3 A 9 9 0 0 0 5.3 6 L 3 8 M 3 3 L 3 8 L 8 8 M 12 7 L 12 12 L 15.5 14";
                 }
-if icon == 2 : Path {
+                if icon == 2 : Path {
                     width: 15px;
                     height: 15px;
                     x: 0.5px;
@@ -112,7 +119,7 @@ if icon == 2 : Path {
                     stroke-width: 1.7px;
                     commands: "M 12 3 L 20 6 L 20 12 C 20 16.5 16.5 19.8 12 21 C 7.5 19.8 4 16.5 4 12 L 4 6 Z M 8.5 12 L 11 14.5 L 15.5 10";
                 }
-if icon == 3 : Path {
+                if icon == 3 : Path {
                     width: 15px;
                     height: 15px;
                     x: 0.5px;
@@ -123,6 +130,7 @@ if icon == 3 : Path {
                     stroke-width: 1.7px;
                     commands: "M 12 4 L 12 15 M 7 10 L 12 15 L 17 10 M 5 20 L 19 20";
                 }
+                }
             }
 
             Text {
@@ -130,6 +138,7 @@ if icon == 3 : Path {
                 font-size: 14px;
                 font-weight: 500;
                 color: active ? Theme.text-primary : Theme.text-secondary;
+                animate color { duration: Fx.fast; }
                 vertical-alignment: center;
             }
         }
@@ -144,7 +153,13 @@ if icon == 3 : Path {
 
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => {
+            if Fx.on {
+                root.icon-kick = true;
+                kick-timer.running = true;
+            }
+            root.clicked();
+        }
     }
 }
 
@@ -185,7 +200,7 @@ component OptionToggle inherits Rectangle {
     border-width: 1px;
     border-color: on ? Theme.hairline-strong : ta.has-hover ? Theme.hairline-strong : Theme.hairline;
     background: on ? Theme.raised : Theme.well;
-    animate background { duration: Fx.fast; }
+    animate background, border-color { duration: Fx.fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
 
     HorizontalLayout {
         padding-left: 12px;
@@ -201,26 +216,28 @@ component OptionToggle inherits Rectangle {
                 font-size: 14px;
                 font-weight: 400;
                 color: on ? Theme.text-primary : ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+                animate color { duration: Fx.fast; }
                 vertical-alignment: center;
             }
         }
 
-        // On/off switch: white track when on, dark track when off.
+        // On/off switch: white track when on, dark track when off, with tactile pill-stretch knob.
         Rectangle {
-            width: 30px;
+            width: 32px;
             height: 18px;
             y: (parent.height - self.height) / 2;
             border-radius: 9px;
             background: on ? Theme.text-primary : #f5f5f71f;
-            animate background { duration: Fx.fast; }
+            animate background { duration: Fx.fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
             Rectangle {
-                width: 12px;
+                property <length> knob-w: (Fx.on && ta.pressed) ? 16px : 12px;
+                width: knob-w;
                 height: 12px;
                 y: 3px;
-                x: on ? parent.width - self.width - 3px : 3px;
+                x: on ? (parent.width - knob-w - 3px) : 3px;
                 border-radius: 6px;
                 background: on ? Theme.bg-main : Theme.text-muted;
-                animate x, background { duration: Fx.fast; }
+                animate x, width, background { duration: Fx.on ? 175ms : 0ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1.0); }
             }
         }
 
@@ -305,14 +322,16 @@ component LengthSlider inherits Rectangle {
 
     // Thumb
     Rectangle {
-        x: (parent.width - 16px) * root.ratio;
-        y: (parent.height - 16px) / 2;
-        width: 16px;
-        height: 16px;
-        border-radius: 8px;
+        property <length> sz: (Fx.on && (ta.has-hover || ta.pressed)) ? 18px : 16px;
+        x: (parent.width - sz) * root.ratio;
+        y: (parent.height - sz) / 2;
+        width: sz;
+        height: sz;
+        border-radius: sz / 2;
         background: Theme.text-primary;
         border-width: 2px;
         border-color: Theme.bg-sidebar;
+        animate width, height, x, y { duration: Fx.on ? 120ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
     }
 
     ta := TouchArea {
@@ -389,6 +408,7 @@ export component MainWindow inherits Window {
     in-out property <string> version-label: "v0.3.0";
     in-out property <[HistoryRow]> history-items: [];
     in-out property <int> history-count: 0;
+    in-out property <float> win-reveal: 1.0;
 
     // Callbacks handled by Rust
     callback window-drag(length, length);
@@ -420,11 +440,16 @@ export component MainWindow inherits Window {
     }
 
     Rectangle {
-        width: 100%;
-        height: 100%;
+        x: (1.0 - root.win-reveal) * 14px;
+        y: (1.0 - root.win-reveal) * 18px;
+        width: parent.width - (1.0 - root.win-reveal) * 28px;
+        height: parent.height - (1.0 - root.win-reveal) * 36px;
+        opacity: root.win-reveal;
+        clip: true;
         background: Theme.bg-main;
         border-width: 1px;
         border-color: Theme.hairline;
+        animate x, y, width, height, opacity { duration: Fx.on ? 220ms : 0ms; easing: cubic-bezier(0.16, 1.0, 0.3, 1.0); }
 
         VerticalLayout {
             // Custom frameless titlebar
@@ -601,6 +626,17 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
+                    }
+
+                    // Smoothly sliding active tab indicator bar (36px item + 4px spacing = 40px stride)
+                    Rectangle {
+                        x: 8px;
+                        y: 12px + root.active-tab * 40px + 9px;
+                        width: 3px;
+                        height: 18px;
+                        border-radius: 1.5px;
+                        background: Theme.text-primary;
+                        animate y { duration: Fx.on ? 210ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
                     }
 
                     // Right hairline

@@ -1,8 +1,11 @@
 ### Simple
-- **New icon:** a white key on a fully black background, with no white tile around it
-- **Clearer listing:** shorter name and a plain description of what PassGen does
+- **Sliding tab indicator:** the active sidebar indicator now glides smoothly between Generator, History, Check, and Settings
+- **Smooth open & close animation:** PassGen unfolds smoothly on open and folds away on close (toggleable via Effects)
+- **Tactile UI effects:** toggles stretch smoothly on press, tab icons bounce softly on click, and the length slider thumb scales on hover
+- **New animated trailer & cleaner repo:** redesigned README, new beat-matched 16s trailer, and a fork-friendly non-commercial license
 
 ### Advanced
-- **Icon files:** `passgen.ico` (16, 24, 32, 48, 64 and 256 px), the window icon `passgen_icon.png` and `logo.svg` redrawn on solid black
-- **Docs:** README top, GitHub description and topics rewritten; every claim checked against the code
-- **Version:** 0.4.0 to 0.4.1; built and tested locally (fmt, clippy, 20 tests)
+- **Animations (`Fx.on`):** added `win-reveal` open/close unfold, animated sidebar indicator bar, pill-stretch `OptionToggle` knob, and springy `NavItem` icon feedback
+- **Faster release builds:** `[profile.release]` switched to thin LTO + parallel incremental codegen
+- **License & cleanup:** switched `LICENSE` to Source-Available Non-Commercial (fork/modify OK for personal/non-commercial use; no commercial use or reselling) and removed unused repo files
+- **Verified locally:** `cargo fmt --check`, `cargo clippy --profile release-fast --all-targets -- -D warnings`, 20/20 tests, and release build
