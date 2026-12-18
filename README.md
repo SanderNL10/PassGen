@@ -15,10 +15,10 @@
   </p>
 
   <br />
-  <a href="https://github.com/SanderNL10/PassGen/raw/main/docs/trailer.mp4">
-    <img src="docs/trailer.gif" width="840" alt="PassGen Password Generator trailer" />
+  <a href="https://github.com/SanderNL10/PassGen/raw/main/app/assets/trailer.mp4">
+    <img src="app/assets/trailer.gif" width="840" alt="PassGen Password Generator trailer" />
   </a>
-  <p><sub><a href="https://github.com/SanderNL10/PassGen/raw/main/docs/trailer.mp4">Watch with sound (16 s, 1080p MP4)</a></sub></p>
+  <p><sub><a href="https://github.com/SanderNL10/PassGen/raw/main/app/assets/trailer.mp4">Watch with sound (16 s, 1080p MP4)</a></sub></p>
 </div>
 
 ---
@@ -65,8 +65,7 @@ Every generated password goes through four verifiable stages in [`app/src/genera
 ├── app/
 │   ├── src/          # Rust engine (generator, local checker, storage, sfx, updater, win_app)
 │   ├── ui/           # Modular Slint UI (theme, widgets, generator/history/check/settings tabs)
-│   └── assets/       # Apple-style obsidian icons (passgen.ico, passgen_icon.png, logo.svg)
-├── docs/             # Release notes & 1080p trailer media
+│   └── assets/       # Apple-style obsidian icons and trailer media
 ├── build.bat         # Runs fmt, clippy, 20 tests, and builds PassGen.exe in repo root
 └── LICENSE           # Source-Available Non-Commercial License
 ```
