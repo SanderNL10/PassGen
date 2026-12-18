@@ -16,7 +16,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "FileDescription",
             "PassGen — Minimalist Cryptographic Password Generator",
         );
-        res.set("LegalCopyright", "MIT License");
+        res.set("LegalCopyright", "Copyright (c) 2026 SanderNL10");
         if let Err(err) = res.compile() {
             println!("cargo:warning=Failed to embed Windows icon resource: {err}");
         }

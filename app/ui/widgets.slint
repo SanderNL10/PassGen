@@ -1,0 +1,317 @@
+import { Theme, Fx } from "theme.slint";
+
+export component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <string> badge: "";
+    in property <bool> active: false;
+    in property <int> icon: 0; // 0 key, 1 clock, 2 shield, 3 update
+    callback clicked();
+
+    property <bool> icon-kick: false;
+    kick-timer := Timer {
+        interval: 150ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.icon-kick = false;
+        }
+    }
+
+    height: 36px;
+    border-radius: 8px;
+    background: active ? Theme.raised : ta.has-hover ? #f5f5f70d : transparent;
+    animate background { duration: Fx.fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+
+            // Minimal geometric icon (key for Generator, clock for History)
+            Rectangle {
+                width: 16px;
+                height: 36px;
+                Rectangle {
+                    width: 16px;
+                    height: 36px;
+                    x: root.icon-kick ? 2.5px : ta.has-hover ? 1px : 0px;
+                    y: root.icon-kick ? -2px : ta.pressed ? 1px : 0px;
+                    animate x, y { duration: Fx.on ? 170ms : 0ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1.0); }
+                if icon == 0 : Path {
+                    width: 15px;
+                    height: 15px;
+                    x: 0.5px;
+                    y: 10.5px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    stroke: active ? Theme.text-primary : Theme.text-secondary;
+                    stroke-width: 1.7px;
+                    commands: "M 7.5 11 A 4.5 4.5 0 1 0 7.5 20 A 4.5 4.5 0 1 0 7.5 11 Z M 11 12.5 L 20.5 3 M 16 7.5 L 19 10.5 M 18.5 5 L 21 7.5";
+                }
+                if icon == 1 : Path {
+                    width: 15px;
+                    height: 15px;
+                    x: 0.5px;
+                    y: 10.5px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    stroke: active ? Theme.text-primary : Theme.text-secondary;
+                    stroke-width: 1.7px;
+                    commands: "M 3 12 A 9 9 0 1 0 12 3 A 9 9 0 0 0 5.3 6 L 3 8 M 3 3 L 3 8 L 8 8 M 12 7 L 12 12 L 15.5 14";
+                }
+                if icon == 2 : Path {
+                    width: 15px;
+                    height: 15px;
+                    x: 0.5px;
+                    y: 10.5px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    stroke: active ? Theme.text-primary : Theme.text-secondary;
+                    stroke-width: 1.7px;
+                    commands: "M 12 3 L 20 6 L 20 12 C 20 16.5 16.5 19.8 12 21 C 7.5 19.8 4 16.5 4 12 L 4 6 Z M 8.5 12 L 11 14.5 L 15.5 10";
+                }
+                if icon == 3 : Path {
+                    width: 15px;
+                    height: 15px;
+                    x: 0.5px;
+                    y: 10.5px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    stroke: active ? Theme.text-primary : Theme.text-secondary;
+                    stroke-width: 1.7px;
+                    commands: "M 12 4 L 12 15 M 7 10 L 12 15 L 17 10 M 5 20 L 19 20";
+                }
+                }
+            }
+
+            Text {
+                text: root.label;
+                font-size: 14px;
+                font-weight: 500;
+                color: active ? Theme.text-primary : Theme.text-secondary;
+                animate color { duration: Fx.fast; }
+                vertical-alignment: center;
+            }
+        }
+
+        if badge != "" : Text {
+            text: root.badge;
+            font-size: 13px;
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if Fx.on {
+                root.icon-kick = true;
+                kick-timer.running = true;
+            }
+            root.clicked();
+        }
+    }
+}
+
+export component PresetBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 28px;
+    min-width: 38px;
+    border-radius: 6px;
+    background: active ? Theme.text-primary : ta.has-hover ? #f5f5f70f : transparent;
+    animate background { duration: Fx.fast; }
+
+    Text {
+        text: root.label;
+        font-family: "Cascadia Mono";
+        font-size: 13px;
+        font-weight: 500;
+        color: active ? Theme.bg-sidebar : ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component OptionToggle inherits Rectangle {
+    in property <string> label;
+    in property <bool> on: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: on ? Theme.hairline-strong : ta.has-hover ? Theme.hairline-strong : Theme.hairline;
+    background: on ? Theme.raised : Theme.well;
+    animate background, border-color { duration: Fx.fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            Text {
+                text: root.label;
+                font-size: 14px;
+                font-weight: 400;
+                color: on ? Theme.text-primary : ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+                animate color { duration: Fx.fast; }
+                vertical-alignment: center;
+            }
+        }
+
+        // On/off switch: white track when on, dark track when off, with tactile pill-stretch knob.
+        Rectangle {
+            width: 32px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 9px;
+            background: on ? Theme.text-primary : #f5f5f71f;
+            animate background { duration: Fx.fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+            Rectangle {
+                property <length> knob-w: (Fx.on && ta.pressed) ? 16px : 12px;
+                width: knob-w;
+                height: 12px;
+                y: 3px;
+                x: on ? (parent.width - knob-w - 3px) : 3px;
+                border-radius: 6px;
+                background: on ? Theme.bg-main : Theme.text-muted;
+                animate x, width, background { duration: Fx.on ? 175ms : 0ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1.0); }
+            }
+        }
+
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ActionBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> copied: false;
+    in property <bool> ghost: false;
+    in property <bool> disabled: false;
+    callback clicked();
+
+    height: ghost ? 32px : 36px;
+    min-width: primary ? 108px : ghost ? 76px : 112px;
+    border-radius: 8px;
+    border-width: (primary || copied) ? 0px : 1px;
+    border-color: ta.has-hover ? Theme.hairline-strong : Theme.hairline;
+    opacity: disabled ? 0.35 : 1.0;
+    background: copied ? Theme.ok
+        : primary ? (ta.pressed ? #d8d8dc : ta.has-hover ? #ffffff : Theme.text-primary)
+        : ghost ? (ta.has-hover ? Theme.raised : transparent)
+        : (ta.pressed ? #202020 : ta.has-hover ? Theme.raised-hover : Theme.raised);
+    animate background { duration: Fx.fast; }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-size: 14px;
+            font-weight: 500;
+            color: copied ? #06140d : primary ? Theme.bg-sidebar : Theme.text-primary;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: !root.disabled;
+        mouse-cursor: root.disabled ? default : pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component LengthSlider inherits Rectangle {
+    in property <int> min-val: 8;
+    in property <int> max-val: 64;
+    in-out property <int> value: 16;
+    callback changed(int);
+
+    height: 22px;
+    background: transparent;
+
+    property <float> ratio: clamp((root.value - root.min-val) / (root.max-val - root.min-val), 0.0, 1.0);
+
+    // Track
+    Rectangle {
+        y: (parent.height - 4px) / 2;
+        width: parent.width;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.raised-hover;
+
+        // Filled track
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width * root.ratio;
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.text-secondary;
+        }
+    }
+
+    // Thumb
+    Rectangle {
+        property <length> sz: (Fx.on && (ta.has-hover || ta.pressed)) ? 18px : 16px;
+        x: (parent.width - sz) * root.ratio;
+        y: (parent.height - sz) / 2;
+        width: sz;
+        height: sz;
+        border-radius: sz / 2;
+        background: Theme.text-primary;
+        border-width: 2px;
+        border-color: Theme.bg-sidebar;
+        animate width, height, x, y { duration: Fx.on ? 120ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        function update-from-x(px: length) {
+            if (root.width > 16px) {
+                root.value = clamp(
+                    round(((px - 8px) / (root.width - 16px)) * (root.max-val - root.min-val)) + root.min-val,
+                    root.min-val,
+                    root.max-val
+                );
+                root.changed(root.value);
+            }
+        }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                update-from-x(self.mouse-x);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                update-from-x(self.mouse-x);
+            }
+        }
+    }
+}
+

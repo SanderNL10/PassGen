@@ -1,0 +1,227 @@
+import { CharCell, Fx, Theme } from "theme.slint";
+import { ActionBtn, LengthSlider, OptionToggle, PresetBtn } from "widgets.slint";
+
+export component GeneratorTab inherits VerticalLayout {
+    in property <bool> gen-flash;
+    in property <bool> copied-main;
+    in property <bool> use-colored-chars;
+    in property <[CharCell]> password-chars;
+    in property <string> password-text;
+    in property <int> length-val;
+    in property <int> strength-level;
+    in property <color> strength-color;
+    in property <bool> opt-lower;
+    in property <bool> opt-digits;
+    in property <bool> opt-upper;
+    in property <bool> opt-symbols;
+    in property <bool> opt-no-ambiguous;
+
+    callback copy-current();
+    callback regenerate();
+    callback set-length-preset(int);
+    callback set-length-slide(int);
+    callback toggle-option(string);
+
+    VerticalLayout {
+        vertical-stretch: 1;
+        padding-left: 24px;
+        padding-right: 24px;
+        padding-top: 16px;
+        padding-bottom: 16px;
+        spacing: 12px;
+
+        Text {
+            text: "Generator";
+            font-size: 20px;
+            font-weight: 500;
+            color: Theme.text-primary;
+        }
+
+        // Password card
+        Rectangle {
+            background: Theme.surface;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Theme.hairline;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                Rectangle {
+                    height: 76px;
+                    border-radius: 8px;
+                    background: root.gen-flash ? #f5f5f714 : Theme.well;
+                    animate background { duration: Fx.slow; easing: ease-out; }
+                    border-width: 1px;
+                    border-color: root.copied-main ? Theme.ok : well-ta.has-hover ? Theme.hairline-strong : Theme.hairline;
+                    animate border-color { duration: Fx.fast; }
+
+                    if root.use-colored-chars : HorizontalLayout {
+                        alignment: center;
+                        for cell in root.password-chars : Text {
+                            text: cell.ch;
+                            font-family: "Cascadia Mono";
+                            font-size: root.length-val > 22 ? 16px : 21px;
+                            font-weight: 400;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    if !root.use-colored-chars : HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        Text {
+                            text: root.password-text;
+                            font-family: "Cascadia Mono";
+                            font-size: 14px;
+                            font-weight: 400;
+                            color: Theme.text-primary;
+                            wrap: char-wrap;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    well-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.copy-current(); }
+                    }
+                }
+
+                // 4-segment strength bar
+                HorizontalLayout {
+                    spacing: 6px;
+                    for lvl in [1, 2, 3, 4] : Rectangle {
+                        height: 3px;
+                        border-radius: 2px;
+                        background: root.strength-level >= lvl ? root.strength-color : Theme.hairline;
+                        animate background { duration: Fx.fast; }
+                    }
+                }
+            }
+        }
+
+        // Options card
+        Rectangle {
+            background: Theme.surface;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Theme.hairline;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+
+                    Text {
+                        text: "Length";
+                        font-size: 14px;
+                        color: Theme.text-secondary;
+                        vertical-alignment: center;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: end;
+
+                        Rectangle {
+                            height: 32px;
+                            border-radius: 8px;
+                            background: Theme.well;
+                            border-width: 1px;
+                            border-color: Theme.hairline;
+
+                            HorizontalLayout {
+                                padding: 2px;
+                                spacing: 2px;
+
+                                PresetBtn { label: "12"; active: root.length-val == 12; clicked => { root.set-length-preset(12); } }
+                                PresetBtn { label: "16"; active: root.length-val == 16; clicked => { root.set-length-preset(16); } }
+                                PresetBtn { label: "24"; active: root.length-val == 24; clicked => { root.set-length-preset(24); } }
+                                PresetBtn { label: "32"; active: root.length-val == 32; clicked => { root.set-length-preset(32); } }
+                            }
+                        }
+
+                        Text {
+                            text: root.length-val;
+                            font-family: "Cascadia Mono";
+                            font-size: 14px;
+                            font-weight: 500;
+                            color: Theme.text-primary;
+                            min-width: 24px;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                LengthSlider {
+                    value: root.length-val;
+                    changed(v) => { root.set-length-slide(v); }
+                }
+
+                Rectangle { height: 1px; background: Theme.hairline; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    OptionToggle { horizontal-stretch: 1; label: "Lowercase"; on: root.opt-lower; clicked => { root.toggle-option("lowercase"); } }
+                    OptionToggle { horizontal-stretch: 1; label: "Numbers"; on: root.opt-digits; clicked => { root.toggle-option("digits"); } }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    OptionToggle { horizontal-stretch: 1; label: "Uppercase"; on: root.opt-upper; clicked => { root.toggle-option("uppercase"); } }
+                    OptionToggle { horizontal-stretch: 1; label: "Symbols"; on: root.opt-symbols; clicked => { root.toggle-option("symbols"); } }
+                }
+
+                OptionToggle {
+                    label: "Exclude look-alikes";
+                    on: root.opt-no-ambiguous;
+                    clicked => { root.toggle-option("excludeAmbiguous"); }
+                }
+            }
+        }
+    }
+
+    // Bottom action bar
+    Rectangle {
+        height: 60px;
+        background: Theme.bg-main;
+
+        Rectangle {
+            y: 0px;
+            width: parent.width;
+            height: 1px;
+            background: Theme.hairline;
+        }
+
+        HorizontalLayout {
+            padding-left: 24px;
+            padding-right: 24px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+            alignment: end;
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+
+                ActionBtn {
+                    label: "Regenerate";
+                    clicked => { root.regenerate(); }
+                }
+
+                ActionBtn {
+                    label: root.copied-main ? "Copied" : "Copy";
+                    primary: true;
+                    copied: root.copied-main;
+                    clicked => { root.copy-current(); }
+                }
+            }
+        }
+    }
+}

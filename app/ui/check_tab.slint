@@ -1,0 +1,130 @@
+import { ChangeRow, Fx, Theme } from "theme.slint";
+import { ActionBtn } from "widgets.slint";
+
+export component CheckTab inherits VerticalLayout {
+    in-out property <string> check-text;
+    in-out property <bool> check-reveal;
+    in property <int> check-level;
+    in property <string> check-tier;
+    in property <string> check-line;
+    in property <color> check-color;
+    in property <[ChangeRow]> check-findings;
+    callback check-changed(string);
+
+    padding-left: 24px;
+    padding-right: 24px;
+    padding-top: 16px;
+    padding-bottom: 16px;
+    spacing: 16px;
+    alignment: start;
+
+    Text {
+        text: "Check a password";
+        font-size: 20px;
+        font-weight: 500;
+        color: Theme.text-primary;
+    }
+
+    Rectangle {
+        height: 48px;
+        border-radius: 10px;
+        background: Theme.well;
+        border-width: 1px;
+        border-color: check-input.has-focus ? Theme.hairline-strong : Theme.hairline;
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 8px;
+            spacing: 8px;
+
+            check-input := TextInput {
+                horizontal-stretch: 1;
+                text <=> root.check-text;
+                vertical-alignment: center;
+                font-family: "Cascadia Mono";
+                font-size: 15px;
+                color: Theme.text-primary;
+                input-type: root.check-reveal ? InputType.text : InputType.password;
+                edited => { root.check-changed(self.text); }
+            }
+
+            ActionBtn {
+                y: 8px;
+                horizontal-stretch: 0;
+                width: 76px;
+                label: root.check-reveal ? "Hide" : "Show";
+                ghost: true;
+                clicked => { root.check-reveal = !root.check-reveal; }
+            }
+        }
+    }
+
+    if root.check-level < 0 : Text {
+        text: "Type a password";
+        font-size: 14px;
+        color: Theme.text-secondary;
+    }
+
+    if root.check-level >= 0 : Rectangle {
+        border-radius: 12px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.hairline;
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                Rectangle {
+                    width: tl.preferred-width + 20px;
+                    height: 26px;
+                    border-radius: 13px;
+                    background: root.check-color.with-alpha(0.18);
+                    animate background { duration: Fx.fast; }
+                    tl := Text { text: root.check-tier; font-size: 14px; font-weight: 600; color: root.check-color; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+
+            Text { text: root.check-line; font-size: 22px; font-weight: 600; color: Theme.text-primary; wrap: word-wrap; }
+
+            HorizontalLayout {
+                height: 6px;
+                spacing: 4px;
+                for i in 6 : Rectangle {
+                    border-radius: 3px;
+                    background: i <= root.check-level ? root.check-color : Theme.raised;
+                    animate background { duration: Fx.fast; }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.hairline; }
+
+            VerticalLayout {
+                spacing: 8px;
+                for f in root.check-findings : HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 18px;
+                            height: 18px;
+                            border-radius: 9px;
+                            background: f.detail == "good" ? #4cc38a26 : #e5484d26;
+                            Path {
+                                x: 5px; y: 5px; width: 8px; height: 8px;
+                                viewbox-width: 10; viewbox-height: 10;
+                                stroke: f.detail == "good" ? Theme.ok : Theme.bad;
+                                stroke-width: 1.8px;
+                                fill: transparent;
+                                commands: f.detail == "good" ? "M 1 5.5 L 4 8.5 L 9 2" : "M 1.5 1.5 L 8.5 8.5 M 8.5 1.5 L 1.5 8.5";
+                            }
+                        }
+                    }
+                    Text { text: f.label; font-size: 14px; color: Theme.text-primary; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+}

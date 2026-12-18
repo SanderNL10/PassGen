@@ -1,0 +1,45 @@
+
+export struct CharCell {
+    ch: string,
+    kind: int, // 0 = letter, 1 = digit, 2 = symbol
+}
+
+/// UI effects on/off (Settings). Every animation reads its duration from here.
+export global Fx {
+    in-out property <bool> on: true;
+    out property <duration> fast: on ? 160ms : 0ms;
+    out property <duration> slow: on ? 320ms : 0ms;
+}
+
+export struct ChangeRow {
+    label: string,
+    detail: string,
+}
+
+export struct HistoryRow {
+    value: string,
+    entropy-label: string,
+    timestamp: string,
+    copied: bool,
+}
+
+export global Theme {
+    out property <color> bg-sidebar: #111111;
+    out property <color> bg-main: #171717;
+    out property <color> surface: #1E1E1E;
+    out property <color> well: #131313;
+    out property <color> raised: #282828;
+    out property <color> raised-hover: #323232;
+    out property <color> hairline: #f5f5f714;
+    out property <color> hairline-strong: #f5f5f729;
+    out property <color> text-primary: #f5f5f7;
+    out property <color> text-secondary: #cfcfd5;
+    out property <color> text-muted: #a4a4ac;
+    out property <color> digit: #7dd3c0;
+    out property <color> symbol: #d8ad6c;
+    out property <color> ok: #4cc38a;
+    out property <color> warn: #e5a93c;
+    out property <color> bad: #e5484d;
+    out property <color> close-hover: #c42b1c;
+}
+

@@ -1,0 +1,113 @@
+import { ScrollView } from "std-widgets.slint";
+import { Fx, HistoryRow, Theme } from "theme.slint";
+import { ActionBtn } from "widgets.slint";
+
+export component HistoryTab inherits VerticalLayout {
+    in property <int> history-count;
+    in property <[HistoryRow]> history-items;
+    callback clear-history();
+    callback copy-history-row(int);
+
+    padding-left: 24px;
+    padding-right: 24px;
+    padding-top: 16px;
+    padding-bottom: 16px;
+    spacing: 12px;
+
+    HorizontalLayout {
+        alignment: space-between;
+
+        Text {
+            text: "History";
+            font-size: 20px;
+            font-weight: 500;
+            color: Theme.text-primary;
+        }
+
+        ActionBtn {
+            y: 6px;
+            label: "Clear all";
+            ghost: true;
+            disabled: root.history-count == 0;
+            clicked => { root.clear-history(); }
+        }
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+        background: Theme.surface;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.hairline;
+
+        if root.history-count == 0 : Text {
+            text: "Previous passwords appear here";
+            font-size: 14px;
+            color: Theme.text-secondary;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        if root.history-count > 0 : ScrollView {
+            width: parent.width - 24px;
+            height: parent.height - 24px;
+            x: 12px;
+            y: 12px;
+
+            VerticalLayout {
+                spacing: 6px;
+                alignment: start;
+
+                for item[idx] in root.history-items : Rectangle {
+                    height: 40px;
+                    border-radius: 8px;
+                    background: row-ta.has-hover ? Theme.raised : Theme.well;
+                    animate background { duration: Fx.fast; }
+                    border-width: 1px;
+                    border-color: row-ta.has-hover ? Theme.hairline-strong : Theme.hairline;
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 12px;
+                        alignment: space-between;
+
+                        Text {
+                            text: item.value;
+                            font-family: "Cascadia Mono";
+                            font-size: 14px;
+                            color: Theme.text-primary;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 12px;
+                            alignment: end;
+
+                            if item.copied : Text {
+                                text: "Copied";
+                                font-size: 14px;
+                                color: Theme.ok;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: item.timestamp;
+                                font-size: 14px;
+                                color: Theme.text-secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    row-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.copy-history-row(idx); }
+                    }
+                }
+            }
+        }
+    }
+}
