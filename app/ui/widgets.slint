@@ -133,25 +133,46 @@ export component PresetBtn inherits Rectangle {
     in property <bool> active: false;
     callback clicked();
 
+    property <bool> btn-kick: false;
+    kick-timer := Timer {
+        interval: 150ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.btn-kick = false;
+        }
+    }
+
     height: 28px;
     min-width: 38px;
     border-radius: 6px;
     background: active ? Theme.text-primary : ta.has-hover ? #f5f5f70f : transparent;
-    animate background { duration: Fx.fast; }
+    animate background { duration: Fx.fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
 
     Text {
+        width: 100%;
+        height: 100%;
+        y: Fx.on ? (root.btn-kick ? -2px : ta.pressed ? 1px : ta.has-hover ? -1.5px : 0px) : 0px;
+        animate y { duration: Fx.on ? 170ms : 0ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1.0); }
         text: root.label;
         font-family: "Cascadia Mono";
         font-size: 13px;
         font-weight: 500;
         color: active ? Theme.bg-sidebar : ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+        animate color { duration: Fx.fast; }
         horizontal-alignment: center;
         vertical-alignment: center;
     }
 
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => {
+            if Fx.on {
+                root.btn-kick = true;
+                kick-timer.running = true;
+            }
+            root.clicked();
+        }
     }
 }
 
@@ -172,15 +193,18 @@ export component OptionToggle inherits Rectangle {
         padding-right: 12px;
         alignment: space-between;
 
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 36px;
 
             Text {
+                x: Fx.on ? (ta.has-hover ? 2px : 0px) : 0px;
+                height: 36px;
                 text: root.label;
                 font-size: 14px;
                 font-weight: 400;
                 color: on ? Theme.text-primary : ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+                animate x { duration: Fx.on ? 170ms : 0ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1.0); }
                 animate color { duration: Fx.fast; }
                 vertical-alignment: center;
             }
@@ -222,9 +246,21 @@ export component ActionBtn inherits Rectangle {
     in property <bool> disabled: false;
     callback clicked();
 
+    property <bool> btn-kick: false;
+    kick-timer := Timer {
+        interval: 150ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.btn-kick = false;
+        }
+    }
+
     height: ghost ? 32px : 36px;
+    vertical-stretch: 0;
     min-width: primary ? 108px : ghost ? 76px : 112px;
     border-radius: 8px;
+    clip: true;
     border-width: (primary || copied) ? 0px : 1px;
     border-color: ta.has-hover ? Theme.hairline-strong : Theme.hairline;
     opacity: disabled ? 0.35 : 1.0;
@@ -232,26 +268,55 @@ export component ActionBtn inherits Rectangle {
         : primary ? (ta.pressed ? #d8d8dc : ta.has-hover ? #ffffff : Theme.text-primary)
         : ghost ? (ta.has-hover ? Theme.raised : transparent)
         : (ta.pressed ? #202020 : ta.has-hover ? Theme.raised-hover : Theme.raised);
-    animate background { duration: Fx.fast; }
+    animate background, border-color, opacity { duration: Fx.fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+
+    // Subtle top-edge highlight gleam on hover when effects are enabled
+    Rectangle {
+        x: 8px;
+        y: 0px;
+        width: max(0px, parent.width - 16px);
+        height: 1px;
+        background: (primary || copied) ? #00000022 : #FFFFFF44;
+        opacity: (Fx.on && !root.disabled && ta.has-hover && !ta.pressed) ? 1.0 : 0.0;
+        animate opacity { duration: Fx.on ? 150ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    }
 
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 14px;
         alignment: center;
-        Text {
-            text: root.label;
-            font-size: 14px;
-            font-weight: 500;
-            color: copied ? #06140d : primary ? Theme.bg-sidebar : Theme.text-primary;
-            vertical-alignment: center;
-            horizontal-alignment: center;
+        Rectangle {
+            height: parent.height;
+            preferred-width: lbl.preferred-width;
+            min-width: 0px;
+            lbl := Text {
+                y: (Fx.on && !root.disabled) ? (root.btn-kick ? -2px : ta.pressed ? 1.5px : ta.has-hover ? -1.5px : 0px) : 0px;
+                width: parent.width;
+                height: parent.height;
+                animate y { duration: Fx.on ? 170ms : 0ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1.0); }
+                text: root.label;
+                font-size: 14px;
+                font-weight: 500;
+                color: copied ? #06140d : primary ? Theme.bg-sidebar : Theme.text-primary;
+                animate color { duration: Fx.fast; }
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
         }
     }
 
     ta := TouchArea {
         enabled: !root.disabled;
         mouse-cursor: root.disabled ? default : pointer;
-        clicked => { root.clicked(); }
+        clicked => {
+            if !root.disabled {
+                if Fx.on {
+                    root.btn-kick = true;
+                    kick-timer.running = true;
+                }
+                root.clicked();
+            }
+        }
     }
 }
 

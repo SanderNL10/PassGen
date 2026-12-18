@@ -53,6 +53,10 @@ pub fn current_version_changelog() -> ChangelogNotes {
         version: format!("v{CURRENT_VERSION}"),
         simple: vec![
             entry(
+                "Button hover & click animations",
+                "Buttons and preset chips now lift, gleam, and spring-kick on hover and click, and option toggle labels glide on hover when Effects is enabled",
+            ),
+            entry(
                 "Apple-style icon & Task Manager name",
                 "Redesigned obsidian glass key icon and clean PassGen name in Task Manager",
             ),
@@ -66,6 +70,10 @@ pub fn current_version_changelog() -> ChangelogNotes {
             ),
         ],
         advanced: vec![
+            entry(
+                "Button micro-interactions",
+                "Added Fx.on-gated spring hover/press/kick and top-edge gleam to ActionBtn and PresetBtn (with vertical-stretch: 0), plus horizontal hover slide on OptionToggle labels",
+            ),
             entry(
                 "Hydrogen UX audit fixes",
                 "Exit cleanly after staging update, preserve LengthSlider binding on drag, gate gen_flash/NavItem on Fx.on, wire tab-changed/history/preset sounds, and render entropy/syntax colors",
