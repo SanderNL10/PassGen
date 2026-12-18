@@ -2,3 +2,6 @@
 /target
 *.WebView2/
 *.log
+
+# Local release builds
+dist/

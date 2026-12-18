@@ -36,6 +36,44 @@ pub fn save(options: PasswordOptions) {
     }
 }
 
+/// App preferences kept apart from generator options: effects and sounds on/off.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct Prefs {
+    pub effects: bool,
+    pub sounds: bool,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            effects: true,
+            sounds: true,
+        }
+    }
+}
+
+fn prefs_path() -> Option<PathBuf> {
+    config_path().map(|p| p.with_file_name("prefs.json"))
+}
+
+#[must_use]
+pub fn load_prefs() -> Prefs {
+    prefs_path()
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_prefs(prefs: Prefs) {
+    if let (Some(path), Ok(json)) = (prefs_path(), serde_json::to_string_pretty(&prefs)) {
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let _ = fs::write(path, json);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

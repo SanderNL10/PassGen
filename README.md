@@ -5,7 +5,6 @@
   Pure Rust native desktop app · Zero WebView · Zero Electron · 100% offline</p>
 
   <p>
-    <a href="https://github.com/SanderNL10/PassGen/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/SanderNL10/PassGen/build.yml?style=flat-square&label=Build&color=18181B" alt="Build Status" /></a>
     <img src="https://img.shields.io/badge/Rust-Pure_Native-18181B?style=flat-square&logo=rust&logoColor=white" alt="Pure Rust Native" />
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-18181B?style=flat-square&logo=windows11&logoColor=white" alt="Windows 10/11 x64" />
     <img src="https://img.shields.io/badge/License-MIT-18181B?style=flat-square" alt="MIT License" />
@@ -54,7 +53,7 @@ Every password passes through a four-stage cryptographic pipeline inside [`app/s
 
 ## Quick Start
 
-1. Download [`PassGen.exe`](PassGen.exe) (or build it yourself below).
+1. Download `PassGen.exe` from [Releases](https://github.com/SanderNL10/PassGen/releases/latest) (or build it yourself below).
 2. Run `PassGen.exe` — no installer wizard or administrator privileges required.
 3. On first launch, PassGen registers itself in **Windows Search**, **Start Menu**, `Win+R` (`passgen`), and **Settings → Apps → Installed apps** (clean one-click uninstall included).
 
@@ -65,8 +64,9 @@ Every password passes through a four-stage cryptographic pipeline inside [`app/s
 ## Project Structure & Building
 
 ```text
-├── PassGen.exe                   # Standalone pure-Rust Windows 10/11 binary
-├── Build.bat                     # Runs fmt, clippy, unit tests, and release build
+├── build.bat                     # Runs fmt, clippy, unit tests, and release build (dist\PassGen.exe)
+├── release.ps1                   # Uploads dist\PassGen.exe to GitHub Releases with its SHA-256
+├── docs/                         # Release notes
 ├── LICENSE                       # MIT License
 └── app/
     ├── Cargo.toml                # Strict clippy pedantic/nursery/no-unwrap lints
@@ -83,10 +83,10 @@ Every password passes through a four-stage cryptographic pipeline inside [`app/s
 Requires Windows 10/11 (`x64`) and stable [Rust](https://rustup.rs/) (MSVC toolchain):
 
 ```bat
-Build.bat
+build.bat
 ```
 
-`Build.bat` enforces `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and produces an LTO-optimized `PassGen.exe` at the repository root.
+`build.bat` enforces `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and produces an LTO-optimized `dist\PassGen.exe`. `release.ps1 vX.Y.Z` uploads it to GitHub Releases with its SHA-256.
 
 ---
 

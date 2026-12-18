@@ -8,12 +8,12 @@ if errorlevel 1 (
     popd
     exit /b 1
 )
-cargo clippy --all-targets -- -D warnings
+cargo clippy --profile release-fast --all-targets -- -D warnings
 if errorlevel 1 (
     popd
     exit /b 1
 )
-cargo test
+cargo test --profile release-fast
 if errorlevel 1 (
     popd
     exit /b 1
@@ -25,7 +25,8 @@ if errorlevel 1 (
 )
 popd
 
-copy /Y "%~dp0app\target\release\PassGen.exe" "%~dp0PassGen.exe" >nul
+if not exist "%~dp0dist" mkdir "%~dp0dist"
+copy /Y "%~dp0app\target\release\PassGen.exe" "%~dp0dist\PassGen.exe" >nul
 echo.
-echo [OK] Built pure Rust native PassGen.exe in %~dp0
+echo [OK] Built dist\PassGen.exe
 endlocal

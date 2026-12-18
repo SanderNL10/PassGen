@@ -1,9 +1,37 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod checker;
+// Shared with Relay: UI sounds synthesized in memory.
 mod generator;
+#[cfg(test)]
+#[allow(
+    clippy::all,
+    clippy::pedantic,
+    clippy::nursery,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
+mod headless_tests;
+#[allow(clippy::all, clippy::pedantic, clippy::nursery, unsafe_code, warnings)]
+mod sfx;
 mod storage;
 #[cfg(windows)]
 mod win_app;
+
+// Shared with Relay (same GitHub release flow); kept byte-for-byte close, so the strict lints are relaxed here.
+#[cfg(windows)]
+#[allow(
+    clippy::all,
+    clippy::pedantic,
+    clippy::nursery,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    unsafe_code,
+    warnings
+)]
+mod updater;
 
 #[allow(
     clippy::all,
@@ -25,7 +53,7 @@ use std::collections::VecDeque;
 use std::error::Error;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use ui_gen::{CharCell, HistoryRow, MainWindow};
+use ui_gen::{ChangeRow, CharCell, Fx, HistoryRow, MainWindow};
 
 const MAX_HISTORY: usize = 50;
 
@@ -261,11 +289,24 @@ fn wire_generator_callbacks(
 ) {
     let uw = ui.as_weak();
     let c = Rc::clone(ctrl);
+    let flash = Rc::new(Timer::default());
     ui.on_regenerate(move || {
         let mut state = c.borrow_mut();
         let _ = state.regenerate(true, format_timestamp());
         if let Some(u) = uw.upgrade() {
             sync_all_ui(&u, &state);
+            sfx::play(sfx::Sound::Tap);
+            u.set_gen_flash(true);
+            let uw2 = uw.clone();
+            flash.start(
+                TimerMode::SingleShot,
+                Duration::from_millis(140),
+                move || {
+                    if let Some(u) = uw2.upgrade() {
+                        u.set_gen_flash(false);
+                    }
+                },
+            );
         }
     });
 
@@ -282,6 +323,7 @@ fn wire_generator_callbacks(
             if let Some(u) = uw.upgrade() {
                 u.set_copied_main(true);
             }
+            sfx::play(sfx::Sound::Success);
             let uw2 = uw.clone();
             timer.start(
                 TimerMode::SingleShot,
@@ -331,6 +373,7 @@ fn wire_generator_callbacks(
             return;
         }
         storage::save(state.options);
+        sfx::play(sfx::Sound::Tap);
         let _ = state.regenerate(true, format_timestamp());
         if let Some(u) = uw.upgrade() {
             sync_all_ui(&u, &state);
@@ -395,6 +438,189 @@ fn wire_history_callbacks(
     });
 }
 
+/// Applies and persists the Effects and Sounds switches.
+fn wire_prefs(ui: &MainWindow) {
+    let prefs = storage::load_prefs();
+    ui.global::<Fx>().set_on(prefs.effects);
+    ui.set_sounds_on(prefs.sounds);
+    sfx::set_enabled(prefs.sounds);
+    let weak = ui.as_weak();
+    ui.on_set_effects(move |on| {
+        let Some(ui) = weak.upgrade() else { return };
+        ui.global::<Fx>().set_on(on);
+        storage::save_prefs(storage::Prefs {
+            effects: on,
+            sounds: ui.get_sounds_on(),
+        });
+        sfx::play(sfx::Sound::Tap);
+    });
+    let weak = ui.as_weak();
+    ui.on_set_sounds(move |on| {
+        let Some(ui) = weak.upgrade() else { return };
+        ui.set_sounds_on(on);
+        sfx::set_enabled(on);
+        storage::save_prefs(storage::Prefs {
+            effects: ui.global::<Fx>().get_on(),
+            sounds: on,
+        });
+        sfx::play(sfx::Sound::Tap);
+    });
+}
+
+fn wire_checker(ui: &MainWindow) {
+    let weak = ui.as_weak();
+    ui.on_check_changed(move |text| {
+        let Some(ui) = weak.upgrade() else { return };
+        if text.is_empty() {
+            ui.set_check_level(-1);
+            return;
+        }
+        let r = checker::check(&text);
+        ui.set_check_level(r.tier.level());
+        ui.set_check_tier(r.tier.label().into());
+        ui.set_check_line(checker::crack_line(&r.crack_time).into());
+        let rows: Vec<ChangeRow> = checker::findings(&text)
+            .into_iter()
+            .map(|(t, good)| ChangeRow {
+                label: t.into(),
+                detail: if good { "good" } else { "" }.into(),
+            })
+            .collect();
+        ui.set_check_findings(ModelRc::new(VecModel::from(rows)));
+    });
+}
+
+#[cfg(windows)]
+fn set_changelog(ui: &MainWindow, notes: &updater::ChangelogNotes) {
+    let rows: Vec<ChangeRow> = notes
+        .simple
+        .iter()
+        .map(|e| ChangeRow {
+            label: e.label.as_str().into(),
+            detail: e.detail.as_str().into(),
+        })
+        .collect();
+    ui.set_changelog_version(notes.version.as_str().into());
+    ui.set_changelog_items(ModelRc::new(VecModel::from(rows)));
+}
+
+#[cfg(windows)]
+fn spawn_update_check(tx: std::sync::mpsc::Sender<updater::UpdateEvent>, manual: bool) {
+    std::thread::spawn(move || {
+        let result = updater::check_latest_release();
+        let _ = tx.send(updater::UpdateEvent::CheckDone { manual, result });
+    });
+}
+
+/// Checks GitHub for a newer release at startup and drives the Updates tab.
+#[cfg(windows)]
+fn wire_updates(ui: &MainWindow) -> Rc<Timer> {
+    use std::path::PathBuf;
+    use std::sync::mpsc;
+    use updater::{ReleaseInfo, UpdateEvent};
+
+    set_changelog(ui, &updater::current_version_changelog());
+    let (tx, rx) = mpsc::channel::<UpdateEvent>();
+    spawn_update_check(tx.clone(), false);
+
+    let pending: Rc<RefCell<Option<ReleaseInfo>>> = Rc::new(RefCell::new(None));
+    let staged: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
+    {
+        let weak = ui.as_weak();
+        let (pending, staged, tx) = (pending.clone(), staged.clone(), tx);
+        ui.on_update_action(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_update_busy(true);
+            if let Some(path) = staged.borrow().clone() {
+                if let Err(e) = updater::apply_staged_update_and_relaunch(&path) {
+                    ui.set_update_status(e.into());
+                    ui.set_update_busy(false);
+                }
+            } else if let Some(info) = pending.borrow().clone() {
+                ui.set_update_status(format!("Downloading {}", info.tag).into());
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    let progress_tx = tx.clone();
+                    let res = updater::download_and_stage_update(&info, move |done, total| {
+                        let pct = if total == 0 {
+                            0.0
+                        } else {
+                            done as f32 / total as f32
+                        };
+                        let _ = progress_tx.send(UpdateEvent::Progress {
+                            pct,
+                            downloaded_bytes: done,
+                            total_bytes: total,
+                        });
+                    });
+                    let _ = tx.send(UpdateEvent::DownloadDone(res));
+                });
+            } else {
+                ui.set_update_status("Checking for updates".into());
+                spawn_update_check(tx.clone(), true);
+            }
+        });
+    }
+
+    let weak = ui.as_weak();
+    let timer = Rc::new(Timer::default());
+    let tw = Rc::downgrade(&timer);
+    timer.start(TimerMode::Repeated, Duration::from_millis(200), move || {
+        let Some(ui) = weak.upgrade() else { return };
+        // Poll fast only while a check or download runs; otherwise once a second.
+        let want = Duration::from_millis(if ui.get_update_busy() { 100 } else { 1000 });
+        if let Some(t) = tw.upgrade()
+            && t.interval() != want
+        {
+            t.set_interval(want);
+        }
+        while let Ok(ev) = rx.try_recv() {
+            match ev {
+                UpdateEvent::CheckDone { manual, result } => {
+                    ui.set_update_busy(false);
+                    match result {
+                        Ok(Some(info)) => {
+                            ui.set_update_status(format!("{} is available", info.tag).into());
+                            ui.set_update_action_label("Update now".into());
+                            ui.set_update_can_install(true);
+                            set_changelog(&ui, &info.changelog);
+                            *pending.borrow_mut() = Some(info);
+                        }
+                        Ok(None) => {
+                            ui.set_update_status("PassGen is up to date".into());
+                            ui.set_update_action_label("Check again".into());
+                        }
+                        Err(e) => {
+                            let msg = if manual {
+                                e
+                            } else {
+                                "Could not reach GitHub".to_owned()
+                            };
+                            ui.set_update_status(msg.into());
+                            ui.set_update_action_label("Try again".into());
+                        }
+                    }
+                }
+                UpdateEvent::Progress { pct, .. } => ui.set_update_progress(pct),
+                UpdateEvent::DownloadDone(Ok(path)) => {
+                    *staged.borrow_mut() = Some(path);
+                    ui.set_update_progress(1.0);
+                    ui.set_update_busy(false);
+                    ui.set_update_status("Downloaded and verified".into());
+                    ui.set_update_action_label("Restart to update".into());
+                }
+                UpdateEvent::DownloadDone(Err(e)) => {
+                    ui.set_update_progress(0.0);
+                    ui.set_update_busy(false);
+                    ui.set_update_status(e.into());
+                    ui.set_update_action_label("Try again".into());
+                }
+            }
+        }
+    });
+    timer
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     #[cfg(windows)]
     {
@@ -428,6 +654,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     wire_titlebar_callbacks(&ui);
     wire_generator_callbacks(&ui, &ctrl, &copy_reset_timer);
     wire_history_callbacks(&ui, &ctrl, &hist_reset_timer);
+    wire_checker(&ui);
+    wire_prefs(&ui);
+    #[cfg(windows)]
+    let _update_timer = wire_updates(&ui);
 
     #[cfg(windows)]
     let chrome_timer = {
@@ -439,6 +669,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     #[cfg(windows)]
     let _keep_chrome_timer = chrome_timer;
+    #[cfg(windows)]
+    let trim_timer = Timer::default();
+    #[cfg(windows)]
+    trim_timer.start(
+        TimerMode::SingleShot,
+        Duration::from_millis(1200),
+        updater::trim_working_set,
+    );
+    sfx::warm();
 
     ui.run()?;
     Ok(())
