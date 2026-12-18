@@ -2,7 +2,7 @@
   <img src="app/assets/logo.svg" width="64" height="64" alt="PassGen icon" />
   <h1>PassGen</h1>
   <p><strong>Fast, minimalist, cryptographically secure password generator for Windows 10 &amp; 11.</strong><br />
-  Pure Rust native desktop app · Zero WebView · Zero Electron · 100% offline</p>
+  Pure Rust native desktop app · Zero WebView · Zero Electron · No account, no telemetry</p>
 
   <p>
     <img src="https://img.shields.io/badge/Rust-Pure_Native-18181B?style=flat-square&logo=rust&logoColor=white" alt="Pure Rust Native" />
@@ -11,7 +11,10 @@
   </p>
 
   <br />
-  <img src="app/assets/demo-overview.gif" width="680" alt="PassGen interactive walkthrough" />
+  <a href="https://github.com/SanderNL10/PassGen/raw/main/docs/trailer.mp4">
+    <img src="docs/trailer.gif" width="800" alt="PassGen v0.4 trailer: generate, check and keep passwords on your PC" />
+  </a>
+  <p><sub><a href="https://github.com/SanderNL10/PassGen/raw/main/docs/trailer.mp4">Watch with sound (15 s, 1080p MP4)</a></sub></p>
 </div>
 
 ---
@@ -24,10 +27,11 @@ Most desktop password generators are either bloated browser wrappers (Electron /
 | :---: | :--- | :--- |
 | <img src="app/assets/icons/bolt.svg" width="18" height="18" alt="" /> | **Pure Rust, zero runtime bloat** | Built with Slint (`renderer-software`) — no Electron, no WebView2, no .NET, no Node, no background services. |
 | <img src="app/assets/icons/shield.svg" width="18" height="18" alt="" /> | **Cryptographically unbiased** | Backed directly by Windows' hardware-seeded RNG (`ProcessPrng` via `getrandom`) with rejection sampling to eliminate modulo bias. |
-| <img src="app/assets/icons/sliders.svg" width="18" height="18" alt="" /> | **Readable by default** | Defaults to clean 16-character alphanumeric strings (`a–z` + `0–9`, ~83 bits of entropy) with color-coded digits and symbols, plus one-click toggles for uppercase, symbols, and excluding ambiguous characters (`0 O 1 l I`). |
+| <img src="app/assets/icons/sliders.svg" width="18" height="18" alt="" /> | **Readable by default** | Defaults to clean 16-character alphanumeric strings (`a–z` + `0–9`, ~83 bits of entropy), plus one-click toggles for uppercase, symbols, and excluding ambiguous characters (`0 O 1 l I`). |
+| <img src="app/assets/icons/shield.svg" width="18" height="18" alt="" /> | **Password check** | Type any password to see how fast it could be cracked, its safety tier, and a plain list of what makes it weak or strong. Runs fully offline. |
 | <img src="app/assets/icons/history.svg" width="18" height="18" alt="" /> | **Safe session history** | Keeps the last 50 generated passwords in memory with entropy and timestamps so you never lose a password if a signup form resets — wiped on exit and never written to disk. |
 | <img src="app/assets/icons/window.svg" width="18" height="18" alt="" /> | **Real Windows 10 &amp; 11 app** | Frameless obsidian titlebar, rounded DWM corners, embedded icon, `Ctrl+C` keyboard copy, saved preferences, and automatic per-user Start Menu + Settings &gt; Installed Apps registration. |
-| <img src="app/assets/icons/lock.svg" width="18" height="18" alt="" /> | **100% offline &amp; private** | Zero network calls, zero telemetry, zero ads. Only your UI preferences (length and toggles) are saved locally in `%APPDATA%\Passgen\config.json`. |
+| <img src="app/assets/icons/lock.svg" width="18" height="18" alt="" /> | **Private** | No telemetry, no ads, no account. The only network call checks GitHub Releases for a new version; updates install only after you click. Only your UI preferences (length and toggles) are saved locally in `%APPDATA%\Passgen\config.json`. |
 
 ---
 
@@ -71,7 +75,7 @@ Every password passes through a four-stage cryptographic pipeline inside [`app/s
 └── app/
     ├── Cargo.toml                # Strict clippy pedantic/nursery/no-unwrap lints
     ├── build.rs                  # Compiles Slint UI and embeds Windows icon
-    ├── assets/                   # passgen.ico, logo.svg, icons/, demo-overview.gif
+    ├── assets/                   # passgen.ico, logo.svg, icons/
     ├── ui/app.slint              # Native frameless Slint UI
     └── src/
         ├── main.rs               # App controller, Slint callbacks, session history
