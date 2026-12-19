@@ -389,18 +389,14 @@ fn wire_titlebar_callbacks(ui: &MainWindow) {
     let uw = ui.as_weak();
     ui.on_window_close(move || {
         if let Some(u) = uw.upgrade() {
-            if u.global::<Fx>().get_on() {
-                u.set_win_reveal(0.0);
-                let uw2 = uw.clone();
-                Timer::single_shot(Duration::from_millis(220), move || {
-                    if let Some(u2) = uw2.upgrade() {
-                        let _ = u2.hide();
-                    }
-                });
-            } else {
-                let _ = u.hide();
-            }
+            let _ = u.hide();
         }
+        let _ = slint::quit_event_loop();
+    });
+
+    ui.window().on_close_requested(|| {
+        let _ = slint::quit_event_loop();
+        slint::CloseRequestResponse::HideWindow
     });
 }
 

@@ -92,43 +92,21 @@ pub fn current_version_changelog() -> ChangelogNotes {
         version: format!("v{CURRENT_VERSION}"),
         simple: vec![
             entry(
-                ChangeKind::New,
-                "Passphrase & PIN modes",
-                "Switch between Random, Passphrase (1,296 offline words), and PIN right in Generator",
-            ),
-            entry(
-                ChangeKind::New,
-                "Bulk generator (5 / 10 / 25)",
-                "Generate multiple passwords at once with per-row Copy and Copy all",
-            ),
-            entry(
-                ChangeKind::New,
-                "Smarter offline Check tab",
-                "Catches keyboard walks, leetspeak, repeated patterns, and years with zero internet",
+                ChangeKind::Fixed,
+                "Instant clean window close",
+                "Closing PassGen now closes the window and exits the process immediately with no empty frame delay",
             ),
             entry(
                 ChangeKind::Improved,
-                "Organized update notes",
-                "Changes are grouped under New, Improved, and Fixed for quick scanning",
-            ),
-            entry(
-                ChangeKind::Improved,
-                "Full button sound feedback",
-                "Every button, mode switch, and Check tab control plays sounds when Sounds is on",
+                "Smaller optimized binary",
+                "Built with full LTO and size optimization for faster startup and a smaller portable .exe",
             ),
         ],
-        advanced: vec![
-            entry(
-                ChangeKind::New,
-                "Offline wordlist & modes",
-                "Embedded 1,296-word wordlist (7.7 KB) with CSPRNG word/number selection and exact bit entropy",
-            ),
-            entry(
-                ChangeKind::New,
-                "Algorithmic offline checker",
-                "Non-overlapping effective-entropy scoring across leetspeak, keyboard walks, repeats, and years",
-            ),
-        ],
+        advanced: vec![entry(
+            ChangeKind::Fixed,
+            "Immediate quit_event_loop on close",
+            "Removed 220ms inner win_reveal close delay and wired both on_window_close and on_close_requested to hide + quit_event_loop",
+        )],
     }
 }
 
