@@ -53,8 +53,8 @@ pub fn current_version_changelog() -> ChangelogNotes {
         version: format!("v{CURRENT_VERSION}"),
         simple: vec![
             entry(
-                "Redesigned emerald PassGen icon",
-                "Crisp emerald squircle key icon with transparent corners and no corner border lines",
+                "Dark minimal PassGen icon",
+                "Full-bleed matte dark key icon matching the UI with no corner border or gradient",
             ),
             entry(
                 "Button hover & click animations",
