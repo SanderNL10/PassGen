@@ -65,7 +65,7 @@ Every generated password goes through four verifiable stages in [`app/src/genera
 ├── app/
 │   ├── src/          # Rust engine (generator, local checker, storage, sfx, updater, win_app)
 │   ├── ui/           # Modular Slint UI (theme, widgets, generator/history/check/settings tabs)
-│   └── assets/       # Apple-style obsidian icons and trailer media
+│   └── assets/       # Emerald key icon and trailer media
 ├── build.bat         # Runs fmt, clippy, 20 tests, and builds PassGen.exe in repo root
 └── LICENSE           # Source-Available Non-Commercial License
 ```

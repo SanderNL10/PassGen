@@ -53,6 +53,10 @@ pub fn current_version_changelog() -> ChangelogNotes {
         version: format!("v{CURRENT_VERSION}"),
         simple: vec![
             entry(
+                "Redesigned emerald PassGen icon",
+                "Crisp emerald squircle key icon with transparent corners and no corner border lines",
+            ),
+            entry(
                 "Button hover & click animations",
                 "Buttons and preset chips now lift, gleam, and spring-kick on hover and click, and option toggle labels glide on hover when Effects is enabled",
             ),
