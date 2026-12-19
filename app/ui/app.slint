@@ -48,7 +48,7 @@ export component MainWindow inherits Window {
     in-out property <bool> opt-symbols: false;
     in-out property <bool> opt-no-ambiguous: false;
     in-out property <bool> copied-main: false;
-    in-out property <string> version-label: "v0.4.4";
+    in-out property <string> version-label: "v0.4.7";
     in-out property <[HistoryRow]> history-items: [];
     in-out property <int> history-count: 0;
     in-out property <float> win-reveal: 1.0;
@@ -64,6 +64,7 @@ export component MainWindow inherits Window {
     callback copy-history-row(int);
     callback clear-history();
     callback tab-changed();
+    callback ui-tap();
 
     property <color> strength-color: strength-level <= 1 ? Theme.bad
         : strength-level == 2 ? Theme.warn
@@ -279,6 +280,7 @@ export component MainWindow inherits Window {
                         check-color: root.check-color;
                         check-findings: root.check-findings;
                         check-changed(s) => { root.check-changed(s); }
+                        ui-tap => { root.ui-tap(); }
                     }
 
                     if root.active-tab == 3 : SettingsTab {

@@ -20,8 +20,16 @@ const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/SanderNL10/PassGen/rel
 const MAX_DOWNLOAD_BYTES: usize = 50 * 1024 * 1024; // 50 MB safety cap
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChangeKind {
+    New = 1,
+    Improved = 2,
+    Fixed = 3,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangelogEntry {
+    pub kind: ChangeKind,
     pub label: String,
     pub detail: String,
 }
@@ -41,11 +49,42 @@ pub struct ReleaseInfo {
     pub changelog: ChangelogNotes,
 }
 
-fn entry(label: &str, detail: &str) -> ChangelogEntry {
+fn entry(kind: ChangeKind, label: &str, detail: &str) -> ChangelogEntry {
     ChangelogEntry {
+        kind,
         label: label.to_string(),
         detail: detail.to_string(),
     }
+}
+
+fn infer_kind(text: &str) -> ChangeKind {
+    let lower = text.trim().to_ascii_lowercase();
+    if lower.starts_with("fix") || lower.contains("fixed ") || lower.contains("bug") {
+        ChangeKind::Fixed
+    } else if lower.starts_with("add") || lower.starts_with("new") {
+        ChangeKind::New
+    } else {
+        ChangeKind::Improved
+    }
+}
+
+/// Groups changelog entries under New / Improved / Fixed section headers `(kind, label, detail)`.
+pub fn grouped_rows(entries: &[ChangelogEntry]) -> Vec<(i32, String, String)> {
+    let mut out = Vec::new();
+    for (kind, title) in [
+        (ChangeKind::New, "New"),
+        (ChangeKind::Improved, "Improved"),
+        (ChangeKind::Fixed, "Fixed"),
+    ] {
+        let mut iter = entries.iter().filter(|e| e.kind == kind).peekable();
+        if iter.peek().is_some() {
+            out.push((0, title.to_string(), String::new()));
+            for e in iter {
+                out.push((kind as i32, e.label.clone(), e.detail.clone()));
+            }
+        }
+    }
+    out
 }
 
 pub fn current_version_changelog() -> ChangelogNotes {
@@ -53,44 +92,57 @@ pub fn current_version_changelog() -> ChangelogNotes {
         version: format!("v{CURRENT_VERSION}"),
         simple: vec![
             entry(
-                "Dark minimal PassGen icon",
-                "Full-bleed matte dark key icon matching the UI with no corner border or gradient",
+                ChangeKind::New,
+                "Organized update notes",
+                "Changes are now grouped under New, Improved, and Fixed for quick scanning",
             ),
             entry(
-                "Button hover & click animations",
-                "Buttons and preset chips now lift, gleam, and spring-kick on hover and click, and option toggle labels glide on hover when Effects is enabled",
+                ChangeKind::New,
+                "Button hover & click motion",
+                "Buttons, presets, and toggles animate smoothly when Effects is on",
             ),
             entry(
-                "Apple-style icon & Task Manager name",
-                "Redesigned obsidian glass key icon and clean PassGen name in Task Manager",
+                ChangeKind::Improved,
+                "Full button sound feedback",
+                "Check tab Clear and Show/Hide buttons now play sounds when Sounds is on",
             ),
             entry(
-                "Polished effects & sounds",
-                "Effects toggle strictly controls all motion, tab hover slides icon + text, tab switches and history copies play sounds, and Check input reacts on focus",
+                ChangeKind::Improved,
+                "Dark minimal app icon",
+                "Full-bleed matte dark key icon matching the UI with clean Task Manager name",
             ),
             entry(
-                "Usability fixes",
-                "Fixed update restart hang, slider-to-preset sync, live entropy & syntax coloring, Ctrl+C focus, and Check tab clear/placeholder",
+                ChangeKind::Fixed,
+                "Update restart hang",
+                "Exits cleanly after staging a new build",
+            ),
+            entry(
+                ChangeKind::Fixed,
+                "Slider, shortcuts & Check tab",
+                "Kept length presets in sync, fixed Ctrl+C focus, and live syntax colors",
             ),
         ],
         advanced: vec![
             entry(
-                "Button micro-interactions",
-                "Added Fx.on-gated spring hover/press/kick and top-edge gleam to ActionBtn and PresetBtn (with vertical-stretch: 0), plus horizontal hover slide on OptionToggle labels",
+                ChangeKind::New,
+                "Grouped changelog layout",
+                "Replaced nested cards with unboxed New / Improved / Fixed sections",
             ),
             entry(
-                "Hydrogen UX audit fixes",
-                "Exit cleanly after staging update, preserve LengthSlider binding on drag, gate gen_flash/NavItem on Fx.on, wire tab-changed/history/preset sounds, and render entropy/syntax colors",
+                ChangeKind::Improved,
+                "Complete SFX wiring",
+                "Routed Check tab Clear and Show/Hide buttons through ui-tap SFX",
             ),
             entry(
-                "Build & packaging",
-                "Root PassGen.exe output in build.bat, opt-level 1 app crate with opt-level 3 dependencies for faster rebuilds",
+                ChangeKind::Improved,
+                "Dark minimal assets",
+                "Regenerated logo.svg, passgen_icon.png, and multi-size passgen.ico on #111114",
             ),
         ],
     }
 }
 
-fn clean_bullet(line: &str) -> Option<ChangelogEntry> {
+fn clean_bullet(line: &str, section_kind: Option<ChangeKind>) -> Option<ChangelogEntry> {
     let trimmed = line.trim();
     let body = trimmed
         .strip_prefix("- ")
@@ -103,40 +155,54 @@ fn clean_bullet(line: &str) -> Option<ChangelogEntry> {
     {
         return None;
     }
+    let kind = section_kind.unwrap_or_else(|| infer_kind(&clean));
     if let Some((left, right)) = clean.split_once(": ") {
         let l = left.trim();
         let r = right.trim();
         if !l.is_empty() && l.len() <= 32 && !r.is_empty() {
-            return Some(entry(l, r));
+            return Some(entry(kind, l, r));
         }
     }
-    Some(entry("", &clean))
+    Some(entry(kind, "", &clean))
 }
 
 /// Parses GitHub release notes into Simple and Advanced bullet lists.
-/// Supports `### Simple` / `### Advanced` headings and `**Label:** detail` lead-ins.
+/// Supports `### Simple` / `### Advanced` and `### New` / `### Improved` / `### Fixed` headings.
 pub fn parse_release_changelog(tag: &str, body: &str) -> ChangelogNotes {
     let mut simple = Vec::new();
     let mut advanced = Vec::new();
     let mut general = Vec::new();
     let mut section = 0u8; // 0=none, 1=simple, 2=advanced
+    let mut section_kind: Option<ChangeKind> = None;
 
     for line in body.lines() {
         let lower = line.trim().to_ascii_lowercase();
         if lower.starts_with('#') {
             if lower.contains("simple") || lower.contains("highlights") {
                 section = 1;
+                section_kind = None;
             } else if lower.contains("advanced")
                 || lower.contains("details")
                 || lower.contains("changes")
             {
                 section = 2;
+                section_kind = None;
+            } else if lower.contains("new") || lower.contains("added") {
+                section = 1;
+                section_kind = Some(ChangeKind::New);
+            } else if lower.contains("improved") || lower.contains("changed") {
+                section = 1;
+                section_kind = Some(ChangeKind::Improved);
+            } else if lower.contains("fixed") || lower.contains("bug") {
+                section = 1;
+                section_kind = Some(ChangeKind::Fixed);
             } else {
                 section = 0;
+                section_kind = None;
             }
             continue;
         }
-        if let Some(item) = clean_bullet(line) {
+        if let Some(item) = clean_bullet(line, section_kind) {
             match section {
                 1 => simple.push(item),
                 2 => advanced.push(item),
@@ -148,6 +214,7 @@ pub fn parse_release_changelog(tag: &str, body: &str) -> ChangelogNotes {
     if simple.is_empty() && advanced.is_empty() {
         if general.is_empty() {
             let fallback = entry(
+                ChangeKind::New,
                 "Update ready",
                 &format!("Release {tag} is available on GitHub"),
             );
@@ -617,17 +684,28 @@ mod tests {
         assert_eq!(
             notes.simple,
             vec![
-                entry("Speed boost", "Faster and lighter"),
-                entry("", "Cleaner settings layout")
+                entry(ChangeKind::Improved, "Speed boost", "Faster and lighter"),
+                entry(ChangeKind::Improved, "", "Cleaner settings layout")
             ]
         );
         assert_eq!(
             notes.advanced,
             vec![
-                entry("91% less RAM", "Idle RAM cut from 25.1 MB to 2.3 MB"),
-                entry("Settings tabs", "Split into 4 zero-scroll tabs")
+                entry(
+                    ChangeKind::Improved,
+                    "91% less RAM",
+                    "Idle RAM cut from 25.1 MB to 2.3 MB"
+                ),
+                entry(
+                    ChangeKind::Improved,
+                    "Settings tabs",
+                    "Split into 4 zero-scroll tabs"
+                )
             ]
         );
+        let rows = grouped_rows(&notes.simple);
+        assert_eq!(rows[0], (0, "Improved".to_string(), String::new()));
+        assert_eq!(rows.len(), 3);
     }
 }
 

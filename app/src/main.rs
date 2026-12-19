@@ -538,22 +538,26 @@ fn wire_checker(ui: &MainWindow) {
         let rows: Vec<ChangeRow> = checker::findings(&text)
             .into_iter()
             .map(|(t, good)| ChangeRow {
+                kind: 0,
                 label: t.into(),
                 detail: if good { "good" } else { "" }.into(),
             })
             .collect();
         ui.set_check_findings(ModelRc::new(VecModel::from(rows)));
     });
+    ui.on_ui_tap(|| {
+        sfx::play(sfx::Sound::Tap);
+    });
 }
 
 #[cfg(windows)]
 fn set_changelog(ui: &MainWindow, notes: &updater::ChangelogNotes) {
-    let rows: Vec<ChangeRow> = notes
-        .simple
-        .iter()
-        .map(|e| ChangeRow {
-            label: e.label.as_str().into(),
-            detail: e.detail.as_str().into(),
+    let rows: Vec<ChangeRow> = updater::grouped_rows(&notes.simple)
+        .into_iter()
+        .map(|(kind, label, detail)| ChangeRow {
+            kind,
+            label: label.into(),
+            detail: detail.into(),
         })
         .collect();
     ui.set_changelog_version(notes.version.as_str().into());

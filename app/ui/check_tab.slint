@@ -10,6 +10,7 @@ export component CheckTab inherits VerticalLayout {
     in property <color> check-color;
     in property <[ChangeRow]> check-findings;
     callback check-changed(string);
+    callback ui-tap();
 
     padding-left: 24px;
     padding-right: 24px;
@@ -80,6 +81,7 @@ export component CheckTab inherits VerticalLayout {
                 label: "Clear";
                 ghost: true;
                 clicked => {
+                    root.ui-tap();
                     root.check-text = "";
                     root.check-changed("");
                 }
@@ -91,7 +93,10 @@ export component CheckTab inherits VerticalLayout {
                 width: 76px;
                 label: root.check-reveal ? "Hide" : "Show";
                 ghost: true;
-                clicked => { root.check-reveal = !root.check-reveal; }
+                clicked => {
+                    root.ui-tap();
+                    root.check-reveal = !root.check-reveal;
+                }
             }
         }
     }
