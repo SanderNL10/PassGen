@@ -46,16 +46,25 @@ mod ui_gen {
     slint::include_modules!();
 }
 
-use generator::{GeneratedPassword, PasswordOptions, Strength, generate};
+use generator::{
+    GeneratedPassword, GeneratorMode, PasswordOptions, Separator, Strength, generate,
+    generate_batch,
+};
 use slint::{ComponentHandle, ModelRc, PhysicalPosition, SharedString, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::error::Error;
 use std::rc::Rc;
 use std::time::Duration;
-use ui_gen::{ChangeRow, CharCell, Fx, HistoryRow, MainWindow};
+use ui_gen::{BulkRow, ChangeRow, CharCell, Fx, HistoryRow, MainWindow};
 
 const MAX_HISTORY: usize = 50;
+
+#[derive(Debug, Clone)]
+struct BatchItem {
+    pw: GeneratedPassword,
+    copied: bool,
+}
 
 #[derive(Debug, Clone)]
 struct HistoryItem {
@@ -67,7 +76,9 @@ struct HistoryItem {
 
 struct AppController {
     options: PasswordOptions,
+    bulk_count: usize,
     current: Option<GeneratedPassword>,
+    batch: Vec<BatchItem>,
     current_timestamp: String,
     history: VecDeque<HistoryItem>,
 }
@@ -76,9 +87,25 @@ impl AppController {
     const fn new(options: PasswordOptions) -> Self {
         Self {
             options,
+            bulk_count: 1,
             current: None,
+            batch: Vec::new(),
             current_timestamp: String::new(),
             history: VecDeque::new(),
+        }
+    }
+
+    fn push_history(&mut self, pw: &GeneratedPassword, timestamp: String) {
+        if self.history.front().is_none_or(|h| h.value != pw.value) {
+            self.history.push_front(HistoryItem {
+                value: pw.value.clone(),
+                entropy_bits: pw.entropy_bits,
+                timestamp,
+                copied: false,
+            });
+            while self.history.len() > MAX_HISTORY {
+                self.history.pop_back();
+            }
         }
     }
 
@@ -87,6 +114,18 @@ impl AppController {
         record_previous: bool,
         timestamp: String,
     ) -> Option<GeneratedPassword> {
+        if self.bulk_count > 1 {
+            let items = generate_batch(self.options, self.bulk_count).ok()?;
+            let first = items.first().cloned()?;
+            self.batch = items
+                .into_iter()
+                .map(|pw| BatchItem { pw, copied: false })
+                .collect();
+            self.current = Some(first.clone());
+            self.current_timestamp = timestamp;
+            return Some(first);
+        }
+
         let next = generate(self.options).ok()?;
         if record_previous && let Some(prev) = self.current.take() {
             let prev_ts = if self.current_timestamp.is_empty() {
@@ -94,18 +133,9 @@ impl AppController {
             } else {
                 self.current_timestamp.clone()
             };
-            if self.history.front().is_none_or(|h| h.value != prev.value) {
-                self.history.push_front(HistoryItem {
-                    value: prev.value,
-                    entropy_bits: prev.entropy_bits,
-                    timestamp: prev_ts,
-                    copied: false,
-                });
-                while self.history.len() > MAX_HISTORY {
-                    self.history.pop_back();
-                }
-            }
+            self.push_history(&prev, prev_ts);
         }
+        self.batch.clear();
         self.current = Some(next.clone());
         self.current_timestamp = timestamp;
         Some(next)
@@ -252,9 +282,35 @@ fn sync_history_ui(ui: &MainWindow, ctrl: &AppController) {
     ui.set_history_items(ModelRc::new(VecModel::from(rows)));
 }
 
+fn sync_bulk_ui(ui: &MainWindow, ctrl: &AppController) {
+    let rows: Vec<BulkRow> = ctrl
+        .batch
+        .iter()
+        .enumerate()
+        .map(|(i, item)| BulkRow {
+            index_label: SharedString::from(format!("{:02}", i + 1)),
+            value: SharedString::from(item.pw.value.as_str()),
+            copied: item.copied,
+        })
+        .collect();
+    ui.set_bulk_items(ModelRc::new(VecModel::from(rows)));
+}
+
 fn sync_all_ui(ui: &MainWindow, ctrl: &AppController) {
     let opts = ctrl.options;
+    let mode_idx = match opts.mode {
+        GeneratorMode::Random => 0,
+        GeneratorMode::Passphrase => 1,
+        GeneratorMode::Pin => 2,
+    };
+    ui.set_gen_mode(mode_idx);
+    ui.set_bulk_count(i32::try_from(ctrl.bulk_count).unwrap_or(1));
     ui.set_length_val(i32::try_from(opts.length).unwrap_or(16));
+    ui.set_word_count(i32::try_from(opts.passphrase.word_count).unwrap_or(5));
+    ui.set_pp_sep(opts.passphrase.separator.to_index());
+    ui.set_pp_capitalize(opts.passphrase.capitalize);
+    ui.set_pp_number(opts.passphrase.add_number);
+    ui.set_pin_length(i32::try_from(opts.pin_length).unwrap_or(6));
     ui.set_opt_lower(opts.lowercase);
     ui.set_opt_digits(opts.digits);
     ui.set_opt_upper(opts.uppercase);
@@ -263,20 +319,39 @@ fn sync_all_ui(ui: &MainWindow, ctrl: &AppController) {
 
     if let Some(pw) = &ctrl.current {
         ui.set_password_text(SharedString::from(pw.value.as_str()));
-        let colored = pw.value.len() <= 28;
+        let colored = match opts.mode {
+            GeneratorMode::Random => pw.value.len() <= 28,
+            GeneratorMode::Passphrase => false,
+            GeneratorMode::Pin => true,
+        };
         ui.set_use_colored_chars(colored);
         if colored {
             ui.set_password_chars(build_char_cells(&pw.value));
         }
         ui.set_strength_level(strength_level(pw.strength));
-        ui.set_entropy_sub(SharedString::from(format!(
-            "{} bits · {} · {} chars",
-            pw.entropy_bits,
-            strength_label(pw.strength),
-            pw.value.len()
-        )));
+        let unit = match opts.mode {
+            GeneratorMode::Random => format!("{} chars", pw.value.len()),
+            GeneratorMode::Passphrase => format!("{} words", opts.passphrase.word_count),
+            GeneratorMode::Pin => format!("{} digits", pw.value.len()),
+        };
+        let sub = if ctrl.bulk_count > 1 {
+            format!(
+                "{} bits · {} · {} × {unit}",
+                pw.entropy_bits,
+                strength_label(pw.strength),
+                ctrl.bulk_count
+            )
+        } else {
+            format!(
+                "{} bits · {} · {unit}",
+                pw.entropy_bits,
+                strength_label(pw.strength)
+            )
+        };
+        ui.set_entropy_sub(SharedString::from(sub));
     }
 
+    sync_bulk_ui(ui, ctrl);
     sync_history_ui(ui, ctrl);
 }
 
@@ -329,6 +404,7 @@ fn wire_titlebar_callbacks(ui: &MainWindow) {
     });
 }
 
+#[allow(clippy::too_many_lines)]
 fn wire_generator_callbacks(
     ui: &MainWindow,
     ctrl: &Rc<RefCell<AppController>>,
@@ -336,11 +412,78 @@ fn wire_generator_callbacks(
 ) {
     let uw = ui.as_weak();
     let c = Rc::clone(ctrl);
+    ui.on_set_mode(move |m| {
+        let mode = match m {
+            1 => GeneratorMode::Passphrase,
+            2 => GeneratorMode::Pin,
+            _ => GeneratorMode::Random,
+        };
+        let mut state = c.borrow_mut();
+        if state.options.mode == mode {
+            return;
+        }
+        state.options.mode = mode;
+        storage::save(state.options);
+        sfx::play(sfx::Sound::Tap);
+        let _ = state.regenerate(false, format_timestamp());
+        if let Some(u) = uw.upgrade() {
+            u.set_copied_main(false);
+            sync_all_ui(&u, &state);
+        }
+    });
+
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_set_bulk_count(move |n| {
+        let count = match n {
+            5 | 10 | 25 => usize::try_from(n).unwrap_or(1),
+            _ => 1,
+        };
+        let mut state = c.borrow_mut();
+        if state.bulk_count == count {
+            return;
+        }
+        state.bulk_count = count;
+        sfx::play(sfx::Sound::Tap);
+        let _ = state.regenerate(false, format_timestamp());
+        if let Some(u) = uw.upgrade() {
+            u.set_copied_main(false);
+            sync_all_ui(&u, &state);
+        }
+    });
+
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_copy_bulk_row(move |idx| {
+        let Ok(index) = usize::try_from(idx) else {
+            return;
+        };
+        let mut state = c.borrow_mut();
+        let Some(pw) = state.batch.get(index).map(|b| b.pw.clone()) else {
+            return;
+        };
+        if copy_to_clipboard(&pw.value) {
+            sfx::play(sfx::Sound::Success);
+            if let Some(item) = state.batch.get_mut(index) {
+                item.copied = true;
+            }
+            state.push_history(&pw, format_timestamp());
+            if let Some(u) = uw.upgrade() {
+                u.set_copied_main(false);
+                sync_bulk_ui(&u, &state);
+                sync_history_ui(&u, &state);
+            }
+        }
+    });
+
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
     let flash = Rc::new(Timer::default());
     ui.on_regenerate(move || {
         let mut state = c.borrow_mut();
         let _ = state.regenerate(true, format_timestamp());
         if let Some(u) = uw.upgrade() {
+            u.set_copied_main(false);
             sync_all_ui(&u, &state);
             sfx::play(sfx::Sound::Tap);
             if u.global::<Fx>().get_on() {
@@ -363,11 +506,19 @@ fn wire_generator_callbacks(
     let c = Rc::clone(ctrl);
     let timer = Rc::clone(copy_reset_timer);
     ui.on_copy_current(move || {
-        let text = c
-            .borrow()
-            .current
-            .as_ref()
-            .map_or_default(|p| p.value.clone());
+        let text = {
+            let state = c.borrow();
+            if state.bulk_count > 1 && !state.batch.is_empty() {
+                state
+                    .batch
+                    .iter()
+                    .map(|b| b.pw.value.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            } else {
+                state.current.as_ref().map_or_default(|p| p.value.clone())
+            }
+        };
         if !text.is_empty() && copy_to_clipboard(&text) {
             if let Some(u) = uw.upgrade() {
                 u.set_copied_main(true);
@@ -383,6 +534,110 @@ fn wire_generator_callbacks(
                     }
                 },
             );
+        }
+    });
+
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_set_word_count_preset(move |w| {
+        let nw = usize::try_from(w).unwrap_or(5);
+        let mut state = c.borrow_mut();
+        if state.options.passphrase.word_count == nw {
+            return;
+        }
+        state.options.passphrase.word_count = nw;
+        storage::save(state.options);
+        sfx::play(sfx::Sound::Tap);
+        let _ = state.regenerate(false, format_timestamp());
+        if let Some(u) = uw.upgrade() {
+            sync_all_ui(&u, &state);
+        }
+    });
+
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_set_word_count_slide(move |w| {
+        let nw = usize::try_from(w).unwrap_or(5);
+        let mut state = c.borrow_mut();
+        if state.options.passphrase.word_count == nw {
+            return;
+        }
+        state.options.passphrase.word_count = nw;
+        storage::save(state.options);
+        let _ = state.regenerate(false, format_timestamp());
+        if let Some(u) = uw.upgrade() {
+            sync_all_ui(&u, &state);
+        }
+    });
+
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_set_pp_sep(move |idx| {
+        let sep = Separator::from_index(idx);
+        let mut state = c.borrow_mut();
+        if state.options.passphrase.separator == sep {
+            return;
+        }
+        state.options.passphrase.separator = sep;
+        storage::save(state.options);
+        sfx::play(sfx::Sound::Tap);
+        let _ = state.regenerate(false, format_timestamp());
+        if let Some(u) = uw.upgrade() {
+            sync_all_ui(&u, &state);
+        }
+    });
+
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_toggle_pp_option(move |opt| {
+        let mut state = c.borrow_mut();
+        match opt.as_str() {
+            "capitalize" => {
+                state.options.passphrase.capitalize = !state.options.passphrase.capitalize;
+            }
+            "number" => {
+                state.options.passphrase.add_number = !state.options.passphrase.add_number;
+            }
+            _ => return,
+        }
+        storage::save(state.options);
+        sfx::play(sfx::Sound::Tap);
+        let _ = state.regenerate(false, format_timestamp());
+        if let Some(u) = uw.upgrade() {
+            sync_all_ui(&u, &state);
+        }
+    });
+
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_set_pin_preset(move |d| {
+        let nd = usize::try_from(d).unwrap_or(6);
+        let mut state = c.borrow_mut();
+        if state.options.pin_length == nd {
+            return;
+        }
+        state.options.pin_length = nd;
+        storage::save(state.options);
+        sfx::play(sfx::Sound::Tap);
+        let _ = state.regenerate(false, format_timestamp());
+        if let Some(u) = uw.upgrade() {
+            sync_all_ui(&u, &state);
+        }
+    });
+
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_set_pin_slide(move |d| {
+        let nd = usize::try_from(d).unwrap_or(6);
+        let mut state = c.borrow_mut();
+        if state.options.pin_length == nd {
+            return;
+        }
+        state.options.pin_length = nd;
+        storage::save(state.options);
+        let _ = state.regenerate(false, format_timestamp());
+        if let Some(u) = uw.upgrade() {
+            sync_all_ui(&u, &state);
         }
     });
 

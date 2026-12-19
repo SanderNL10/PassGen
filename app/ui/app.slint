@@ -1,10 +1,10 @@
-import { CharCell, Fx, ChangeRow, HistoryRow, Theme } from "theme.slint";
+import { BulkRow, CharCell, Fx, ChangeRow, HistoryRow, Theme } from "theme.slint";
 import { NavItem } from "widgets.slint";
 import { GeneratorTab } from "generator_tab.slint";
 import { HistoryTab } from "history_tab.slint";
 import { CheckTab } from "check_tab.slint";
 import { SettingsTab } from "settings_tab.slint";
-export { CharCell, Fx, ChangeRow, HistoryRow }
+export { BulkRow, CharCell, Fx, ChangeRow, HistoryRow }
 
 export component MainWindow inherits Window {
     title: "PassGen";
@@ -36,19 +36,27 @@ export component MainWindow inherits Window {
     in-out property <string> changelog-version: "";
     in-out property <[ChangeRow]> changelog-items: [];
     callback update-action();
+    in-out property <int> gen-mode: 0;
+    in-out property <int> bulk-count: 1;
+    in-out property <[BulkRow]> bulk-items: [];
     in-out property <string> password-text: "";
     in-out property <[CharCell]> password-chars: [];
     in-out property <bool> use-colored-chars: true;
     in-out property <string> entropy-sub: "83 bits · Strong · 16 chars";
     in-out property <int> strength-level: 3;
     in-out property <int> length-val: 16;
+    in-out property <int> word-count: 5;
+    in-out property <int> pp-sep: 0;
+    in-out property <bool> pp-capitalize: true;
+    in-out property <bool> pp-number: true;
+    in-out property <int> pin-length: 6;
     in-out property <bool> opt-lower: true;
     in-out property <bool> opt-digits: true;
     in-out property <bool> opt-upper: false;
     in-out property <bool> opt-symbols: false;
     in-out property <bool> opt-no-ambiguous: false;
     in-out property <bool> copied-main: false;
-    in-out property <string> version-label: "v0.4.7";
+    in-out property <string> version-label: "v0.5.0";
     in-out property <[HistoryRow]> history-items: [];
     in-out property <int> history-count: 0;
     in-out property <float> win-reveal: 1.0;
@@ -56,10 +64,19 @@ export component MainWindow inherits Window {
     callback window-drag(length, length);
     callback window-minimize();
     callback window-close();
+    callback set-mode(int);
+    callback set-bulk-count(int);
+    callback copy-bulk-row(int);
     callback regenerate();
     callback copy-current();
     callback set-length-preset(int);
     callback set-length-slide(int);
+    callback set-word-count-preset(int);
+    callback set-word-count-slide(int);
+    callback set-pp-sep(int);
+    callback toggle-pp-option(string);
+    callback set-pin-preset(int);
+    callback set-pin-slide(int);
     callback toggle-option(string);
     callback copy-history-row(int);
     callback clear-history();
@@ -243,12 +260,20 @@ export component MainWindow inherits Window {
                     background: Theme.bg-main;
 
                     if root.active-tab == 0 : GeneratorTab {
+                        gen-mode: root.gen-mode;
+                        bulk-count: root.bulk-count;
+                        bulk-items: root.bulk-items;
                         gen-flash: root.gen-flash;
                         copied-main: root.copied-main;
                         use-colored-chars: root.use-colored-chars;
                         password-chars: root.password-chars;
                         password-text: root.password-text;
                         length-val: root.length-val;
+                        word-count: root.word-count;
+                        pp-sep: root.pp-sep;
+                        pp-capitalize: root.pp-capitalize;
+                        pp-number: root.pp-number;
+                        pin-length: root.pin-length;
                         entropy-sub: root.entropy-sub;
                         strength-level: root.strength-level;
                         strength-color: root.strength-color;
@@ -257,10 +282,19 @@ export component MainWindow inherits Window {
                         opt-upper: root.opt-upper;
                         opt-symbols: root.opt-symbols;
                         opt-no-ambiguous: root.opt-no-ambiguous;
+                        set-mode(m) => { root.set-mode(m); }
+                        set-bulk-count(n) => { root.set-bulk-count(n); }
+                        copy-bulk-row(i) => { root.copy-bulk-row(i); }
                         copy-current => { root.copy-current(); }
                         regenerate => { root.regenerate(); }
                         set-length-preset(v) => { root.set-length-preset(v); }
                         set-length-slide(v) => { root.set-length-slide(v); }
+                        set-word-count-preset(v) => { root.set-word-count-preset(v); }
+                        set-word-count-slide(v) => { root.set-word-count-slide(v); }
+                        set-pp-sep(v) => { root.set-pp-sep(v); }
+                        toggle-pp-option(k) => { root.toggle-pp-option(k); }
+                        set-pin-preset(v) => { root.set-pin-preset(v); }
+                        set-pin-slide(v) => { root.set-pin-slide(v); }
                         toggle-option(k) => { root.toggle-option(k); }
                     }
 

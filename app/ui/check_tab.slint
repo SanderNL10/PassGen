@@ -102,9 +102,10 @@ export component CheckTab inherits VerticalLayout {
     }
 
     if root.check-level < 0 : Text {
-        text: "Type a password";
-        font-size: 14px;
+        text: "Checked locally on this PC. Nothing is sent online or saved.";
+        font-size: 13px;
         color: Theme.text-secondary;
+        wrap: word-wrap;
     }
 
     if root.check-level >= 0 : Rectangle {

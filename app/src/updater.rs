@@ -93,50 +93,40 @@ pub fn current_version_changelog() -> ChangelogNotes {
         simple: vec![
             entry(
                 ChangeKind::New,
-                "Organized update notes",
-                "Changes are now grouped under New, Improved, and Fixed for quick scanning",
+                "Passphrase & PIN modes",
+                "Switch between Random, Passphrase (1,296 offline words), and PIN right in Generator",
             ),
             entry(
                 ChangeKind::New,
-                "Button hover & click motion",
-                "Buttons, presets, and toggles animate smoothly when Effects is on",
+                "Bulk generator (5 / 10 / 25)",
+                "Generate multiple passwords at once with per-row Copy and Copy all",
+            ),
+            entry(
+                ChangeKind::New,
+                "Smarter offline Check tab",
+                "Catches keyboard walks, leetspeak, repeated patterns, and years with zero internet",
+            ),
+            entry(
+                ChangeKind::Improved,
+                "Organized update notes",
+                "Changes are grouped under New, Improved, and Fixed for quick scanning",
             ),
             entry(
                 ChangeKind::Improved,
                 "Full button sound feedback",
-                "Check tab Clear and Show/Hide buttons now play sounds when Sounds is on",
-            ),
-            entry(
-                ChangeKind::Improved,
-                "Dark minimal app icon",
-                "Full-bleed matte dark key icon matching the UI with clean Task Manager name",
-            ),
-            entry(
-                ChangeKind::Fixed,
-                "Update restart hang",
-                "Exits cleanly after staging a new build",
-            ),
-            entry(
-                ChangeKind::Fixed,
-                "Slider, shortcuts & Check tab",
-                "Kept length presets in sync, fixed Ctrl+C focus, and live syntax colors",
+                "Every button, mode switch, and Check tab control plays sounds when Sounds is on",
             ),
         ],
         advanced: vec![
             entry(
                 ChangeKind::New,
-                "Grouped changelog layout",
-                "Replaced nested cards with unboxed New / Improved / Fixed sections",
+                "Offline wordlist & modes",
+                "Embedded 1,296-word wordlist (7.7 KB) with CSPRNG word/number selection and exact bit entropy",
             ),
             entry(
-                ChangeKind::Improved,
-                "Complete SFX wiring",
-                "Routed Check tab Clear and Show/Hide buttons through ui-tap SFX",
-            ),
-            entry(
-                ChangeKind::Improved,
-                "Dark minimal assets",
-                "Regenerated logo.svg, passgen_icon.png, and multi-size passgen.ico on #111114",
+                ChangeKind::New,
+                "Algorithmic offline checker",
+                "Non-overlapping effective-entropy scoring across leetspeak, keyboard walks, repeats, and years",
             ),
         ],
     }

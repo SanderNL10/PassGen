@@ -1,13 +1,22 @@
-import { CharCell, Fx, Theme } from "theme.slint";
+import { ScrollView } from "std-widgets.slint";
+import { BulkRow, CharCell, Fx, Theme } from "theme.slint";
 import { ActionBtn, LengthSlider, OptionToggle, PresetBtn } from "widgets.slint";
 
 export component GeneratorTab inherits VerticalLayout {
+    in property <int> gen-mode; // 0 = Random, 1 = Passphrase, 2 = PIN
+    in property <int> bulk-count; // 1 | 5 | 10 | 25
+    in property <[BulkRow]> bulk-items;
     in property <bool> gen-flash;
     in property <bool> copied-main;
     in property <bool> use-colored-chars;
     in property <[CharCell]> password-chars;
     in property <string> password-text;
     in property <int> length-val;
+    in property <int> word-count;
+    in property <int> pp-sep; // 0 = -, 1 = _, 2 = space, 3 = .
+    in property <bool> pp-capitalize;
+    in property <bool> pp-number;
+    in property <int> pin-length;
     in property <string> entropy-sub;
     in property <int> strength-level;
     in property <color> strength-color;
@@ -17,40 +26,73 @@ export component GeneratorTab inherits VerticalLayout {
     in property <bool> opt-symbols;
     in property <bool> opt-no-ambiguous;
 
+    callback set-mode(int);
+    callback set-bulk-count(int);
+    callback copy-bulk-row(int);
     callback copy-current();
     callback regenerate();
     callback set-length-preset(int);
     callback set-length-slide(int);
+    callback set-word-count-preset(int);
+    callback set-word-count-slide(int);
+    callback set-pp-sep(int);
+    callback toggle-pp-option(string);
+    callback set-pin-preset(int);
+    callback set-pin-slide(int);
     callback toggle-option(string);
 
     VerticalLayout {
         vertical-stretch: 1;
         padding-left: 24px;
         padding-right: 24px;
-        padding-top: 16px;
-        padding-bottom: 16px;
-        spacing: 12px;
+        padding-top: 14px;
+        padding-bottom: 12px;
+        spacing: 10px;
 
-        Text {
-            text: "Generator";
-            font-size: 20px;
-            font-weight: 500;
-            color: Theme.text-primary;
+        // Header + Mode switcher
+        HorizontalLayout {
+            height: 32px;
+            alignment: space-between;
+
+            Text {
+                text: "Generator";
+                font-size: 20px;
+                font-weight: 500;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                height: 32px;
+                border-radius: 8px;
+                background: Theme.well;
+                border-width: 1px;
+                border-color: Theme.hairline;
+
+                HorizontalLayout {
+                    padding: 2px;
+                    spacing: 2px;
+                    PresetBtn { label: "Random"; mono: false; pad-x: 10px; active: root.gen-mode == 0; clicked => { root.set-mode(0); } }
+                    PresetBtn { label: "Passphrase"; mono: false; pad-x: 10px; active: root.gen-mode == 1; clicked => { root.set-mode(1); } }
+                    PresetBtn { label: "PIN"; mono: false; pad-x: 10px; active: root.gen-mode == 2; clicked => { root.set-mode(2); } }
+                }
+            }
         }
 
-        // Password card
+        // Output card (single well OR bulk list)
         Rectangle {
+            vertical-stretch: root.bulk-count > 1 ? 1 : 0;
             background: Theme.surface;
             border-radius: 12px;
             border-width: 1px;
             border-color: Theme.hairline;
 
             VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
+                padding: 12px;
+                spacing: 8px;
 
-                Rectangle {
-                    height: 76px;
+                if root.bulk-count == 1 : Rectangle {
+                    height: 68px;
                     border-radius: 8px;
                     background: root.gen-flash ? #f5f5f714 : Theme.well;
                     animate background { duration: Fx.slow; easing: ease-out; }
@@ -63,7 +105,7 @@ export component GeneratorTab inherits VerticalLayout {
                         for cell in root.password-chars : Text {
                             text: cell.ch;
                             font-family: "Cascadia Mono";
-                            font-size: root.length-val > 22 ? 16px : 21px;
+                            font-size: root.length-val > 22 && root.gen-mode == 0 ? 16px : 21px;
                             font-weight: 400;
                             color: cell.kind == 1 ? Theme.digit : cell.kind == 2 ? Theme.symbol : Theme.text-primary;
                             vertical-alignment: center;
@@ -71,15 +113,15 @@ export component GeneratorTab inherits VerticalLayout {
                     }
 
                     if !root.use-colored-chars : HorizontalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
+                        padding-left: 14px;
+                        padding-right: 14px;
                         Text {
                             text: root.password-text;
                             font-family: "Cascadia Mono";
-                            font-size: 14px;
+                            font-size: root.gen-mode == 1 ? 15px : 14px;
                             font-weight: 400;
                             color: Theme.text-primary;
-                            wrap: char-wrap;
+                            wrap: root.gen-mode == 1 ? word-wrap : char-wrap;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
@@ -91,8 +133,75 @@ export component GeneratorTab inherits VerticalLayout {
                     }
                 }
 
-                // 4-segment strength bar
-                HorizontalLayout {
+                if root.bulk-count > 1 : Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 8px;
+                    background: Theme.well;
+                    border-width: 1px;
+                    border-color: root.copied-main ? Theme.ok : Theme.hairline;
+                    animate border-color { duration: Fx.fast; }
+                    clip: true;
+
+                    ScrollView {
+                        VerticalLayout {
+                            padding: 6px;
+                            spacing: 4px;
+                            alignment: start;
+
+                            for item[idx] in root.bulk-items : Rectangle {
+                                height: 30px;
+                                border-radius: 6px;
+                                background: item.copied ? #4cc38a18 : row-ta.has-hover ? Theme.raised : transparent;
+                                border-width: item.copied ? 1px : 0px;
+                                border-color: Theme.ok;
+                                animate background { duration: Fx.fast; }
+
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 8px;
+
+                                    Text {
+                                        text: item.index-label;
+                                        font-family: "Cascadia Mono";
+                                        font-size: 11px;
+                                        color: Theme.text-muted;
+                                        width: 20px;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: item.value;
+                                        font-family: "Cascadia Mono";
+                                        font-size: 13px;
+                                        color: Theme.text-primary;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Text {
+                                        text: item.copied ? "Copied" : "Copy";
+                                        font-size: 12px;
+                                        font-weight: 500;
+                                        color: item.copied ? Theme.ok : row-ta.has-hover ? Theme.text-primary : Theme.text-muted;
+                                        width: 46px;
+                                        horizontal-alignment: right;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                row-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.copy-bulk-row(idx); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4-segment strength bar (single mode)
+                if root.bulk-count == 1 : HorizontalLayout {
                     spacing: 6px;
                     for lvl in [1, 2, 3, 4] : Rectangle {
                         height: 3px;
@@ -110,7 +219,7 @@ export component GeneratorTab inherits VerticalLayout {
             }
         }
 
-        // Options card
+        // Mode-specific Options card
         Rectangle {
             background: Theme.surface;
             border-radius: 12px;
@@ -118,8 +227,10 @@ export component GeneratorTab inherits VerticalLayout {
             border-color: Theme.hairline;
 
             VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
+            // Random options
+            if root.gen-mode == 0 : VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
 
                 HorizontalLayout {
                     alignment: space-between;
@@ -132,7 +243,7 @@ export component GeneratorTab inherits VerticalLayout {
                     }
 
                     HorizontalLayout {
-                        spacing: 12px;
+                        spacing: 10px;
                         alignment: end;
 
                         Rectangle {
@@ -145,7 +256,6 @@ export component GeneratorTab inherits VerticalLayout {
                             HorizontalLayout {
                                 padding: 2px;
                                 spacing: 2px;
-
                                 PresetBtn { label: "12"; active: root.length-val == 12; clicked => { root.set-length-preset(12); } }
                                 PresetBtn { label: "16"; active: root.length-val == 16; clicked => { root.set-length-preset(16); } }
                                 PresetBtn { label: "24"; active: root.length-val == 24; clicked => { root.set-length-preset(24); } }
@@ -167,6 +277,8 @@ export component GeneratorTab inherits VerticalLayout {
                 }
 
                 LengthSlider {
+                    min-val: 8;
+                    max-val: 64;
                     value: root.length-val;
                     changed(v) => { root.set-length-slide(v); }
                 }
@@ -191,10 +303,161 @@ export component GeneratorTab inherits VerticalLayout {
                     clicked => { root.toggle-option("excludeAmbiguous"); }
                 }
             }
+
+            // Passphrase options
+            if root.gen-mode == 1 : VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+
+                    Text {
+                        text: "Words";
+                        font-size: 14px;
+                        color: Theme.text-secondary;
+                        vertical-alignment: center;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+
+                        Rectangle {
+                            height: 32px;
+                            border-radius: 8px;
+                            background: Theme.well;
+                            border-width: 1px;
+                            border-color: Theme.hairline;
+
+                            HorizontalLayout {
+                                padding: 2px;
+                                spacing: 2px;
+                                PresetBtn { label: "4"; active: root.word-count == 4; clicked => { root.set-word-count-preset(4); } }
+                                PresetBtn { label: "5"; active: root.word-count == 5; clicked => { root.set-word-count-preset(5); } }
+                                PresetBtn { label: "6"; active: root.word-count == 6; clicked => { root.set-word-count-preset(6); } }
+                            }
+                        }
+
+                        Text {
+                            text: root.word-count;
+                            font-family: "Cascadia Mono";
+                            font-size: 14px;
+                            font-weight: 500;
+                            color: Theme.text-primary;
+                            min-width: 24px;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                LengthSlider {
+                    min-val: 3;
+                    max-val: 8;
+                    value: root.word-count;
+                    changed(v) => { root.set-word-count-slide(v); }
+                }
+
+                Rectangle { height: 1px; background: Theme.hairline; }
+
+                HorizontalLayout {
+                    alignment: space-between;
+
+                    Text {
+                        text: "Separator";
+                        font-size: 14px;
+                        color: Theme.text-secondary;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        height: 32px;
+                        border-radius: 8px;
+                        background: Theme.well;
+                        border-width: 1px;
+                        border-color: Theme.hairline;
+
+                        HorizontalLayout {
+                            padding: 2px;
+                            spacing: 2px;
+                            PresetBtn { label: "-"; active: root.pp-sep == 0; clicked => { root.set-pp-sep(0); } }
+                            PresetBtn { label: "_"; active: root.pp-sep == 1; clicked => { root.set-pp-sep(1); } }
+                            PresetBtn { label: "Space"; mono: false; pad-x: 10px; active: root.pp-sep == 2; clicked => { root.set-pp-sep(2); } }
+                            PresetBtn { label: "."; active: root.pp-sep == 3; clicked => { root.set-pp-sep(3); } }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    OptionToggle { horizontal-stretch: 1; label: "Capitalize"; on: root.pp-capitalize; clicked => { root.toggle-pp-option("capitalize"); } }
+                    OptionToggle { horizontal-stretch: 1; label: "Add number"; on: root.pp-number; clicked => { root.toggle-pp-option("number"); } }
+                }
+            }
+
+            // PIN options
+            if root.gen-mode == 2 : VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+
+                    Text {
+                        text: "Digits";
+                        font-size: 14px;
+                        color: Theme.text-secondary;
+                        vertical-alignment: center;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+
+                        Rectangle {
+                            height: 32px;
+                            border-radius: 8px;
+                            background: Theme.well;
+                            border-width: 1px;
+                            border-color: Theme.hairline;
+
+                            HorizontalLayout {
+                                padding: 2px;
+                                spacing: 2px;
+                                PresetBtn { label: "4"; active: root.pin-length == 4; clicked => { root.set-pin-preset(4); } }
+                                PresetBtn { label: "6"; active: root.pin-length == 6; clicked => { root.set-pin-preset(6); } }
+                                PresetBtn { label: "8"; active: root.pin-length == 8; clicked => { root.set-pin-preset(8); } }
+                            }
+                        }
+
+                        Text {
+                            text: root.pin-length;
+                            font-family: "Cascadia Mono";
+                            font-size: 14px;
+                            font-weight: 500;
+                            color: Theme.text-primary;
+                            min-width: 24px;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                LengthSlider {
+                    min-val: 4;
+                    max-val: 12;
+                    value: root.pin-length;
+                    changed(v) => { root.set-pin-slide(v); }
+                }
+            }
+            }
         }
+
+        if root.bulk-count == 1 : Rectangle { vertical-stretch: 1; }
     }
 
-    // Bottom action bar
+    // Bottom action bar (left: Qty bulk selector, right: Regenerate + Copy / Copy all)
     Rectangle {
         height: 60px;
         background: Theme.bg-main;
@@ -209,21 +472,53 @@ export component GeneratorTab inherits VerticalLayout {
         HorizontalLayout {
             padding-left: 24px;
             padding-right: 24px;
-            padding-top: 12px;
-            padding-bottom: 12px;
-            alignment: end;
+            alignment: space-between;
 
             HorizontalLayout {
                 spacing: 8px;
+                alignment: start;
+
+                Text {
+                    text: "Qty";
+                    font-size: 13px;
+                    color: Theme.text-secondary;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    y: 14px;
+                    height: 32px;
+                    border-radius: 8px;
+                    background: Theme.well;
+                    border-width: 1px;
+                    border-color: Theme.hairline;
+
+                    HorizontalLayout {
+                        padding: 2px;
+                        spacing: 2px;
+                        PresetBtn { label: "1"; pad-x: 6px; active: root.bulk-count == 1; clicked => { root.set-bulk-count(1); } }
+                        PresetBtn { label: "5"; pad-x: 6px; active: root.bulk-count == 5; clicked => { root.set-bulk-count(5); } }
+                        PresetBtn { label: "10"; pad-x: 6px; active: root.bulk-count == 10; clicked => { root.set-bulk-count(10); } }
+                        PresetBtn { label: "25"; pad-x: 6px; active: root.bulk-count == 25; clicked => { root.set-bulk-count(25); } }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
                 alignment: end;
 
                 ActionBtn {
+                    y: 12px;
                     label: "Regenerate";
                     clicked => { root.regenerate(); }
                 }
 
                 ActionBtn {
-                    label: root.copied-main ? "Copied" : "Copy";
+                    y: 12px;
+                    label: root.bulk-count > 1
+                        ? (root.copied-main ? "Copied " + root.bulk-count : "Copy all (" + root.bulk-count + ")")
+                        : (root.copied-main ? "Copied" : "Copy");
                     primary: true;
                     copied: root.copied-main;
                     clicked => { root.copy-current(); }

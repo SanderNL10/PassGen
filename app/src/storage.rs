@@ -88,6 +88,7 @@ mod tests {
             digits: true,
             symbols: true,
             exclude_ambiguous: true,
+            ..PasswordOptions::default()
         };
         save_to(&path, opts);
         let loaded = load_from(&path);
