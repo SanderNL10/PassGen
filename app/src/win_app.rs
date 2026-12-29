@@ -22,7 +22,8 @@ use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowRect, GetWindowThreadProcessId, ICON_BIG, ICON_SMALL, IMAGE_ICON,
-    IsWindowVisible, LR_DEFAULTSIZE, LR_SHARED, LoadImageW, SendMessageW, WM_SETICON,
+    IsWindowVisible, LR_DEFAULTSIZE, LR_SHARED, LoadImageW, SendMessageW, SetWindowDisplayAffinity,
+    WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WM_SETICON,
 };
 use windows_sys::core::GUID;
 
@@ -124,6 +125,31 @@ pub fn apply_rounded_corners_to_own_windows() {
     }
 }
 
+/// Leaves this process's windows out of screenshots, recordings and screen sharing.
+#[allow(unsafe_code)]
+pub fn set_hidden_from_capture(hidden: bool) {
+    unsafe extern "system" fn cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let mut pid: u32 = 0;
+        // SAFETY: `hwnd` comes from `EnumWindows`; only our own windows are changed.
+        unsafe {
+            GetWindowThreadProcessId(hwnd, &raw mut pid);
+            if pid == GetCurrentProcessId() && IsWindowVisible(hwnd) != 0 {
+                let affinity = if lparam == 0 {
+                    WDA_NONE
+                } else {
+                    WDA_EXCLUDEFROMCAPTURE
+                };
+                SetWindowDisplayAffinity(hwnd, affinity);
+            }
+        }
+        1
+    }
+    // SAFETY: `EnumWindows` calls `cb` synchronously.
+    unsafe {
+        EnumWindows(Some(cb), LPARAM::from(hidden));
+    }
+}
+
 #[must_use]
 pub fn start_menu_shortcut_path() -> Option<PathBuf> {
     let appdata = std::env::var_os("APPDATA")?;
@@ -140,9 +166,7 @@ pub fn start_menu_shortcut_path() -> Option<PathBuf> {
 #[must_use]
 pub fn is_dev_or_test_binary(exe: &Path) -> bool {
     let lower = exe.to_string_lossy().to_ascii_lowercase();
-    lower.contains("\\target\\debug\\")
-        || lower.contains("\\target\\release\\")
-        || lower.contains("\\deps\\")
+    lower.contains("\\target\\") || lower.contains("\\deps\\")
 }
 
 // Minimal COM vtables for IShellLinkW and IPersistFile (zero external crates).
@@ -385,6 +409,9 @@ mod tests {
         )));
         assert!(is_dev_or_test_binary(Path::new(
             r"C:\repo\app\target\release\Passgen.exe"
+        )));
+        assert!(is_dev_or_test_binary(Path::new(
+            r"C:\repo\app\target\release-fast\Passgen.exe"
         )));
         assert!(!is_dev_or_test_binary(Path::new(
             r"C:\Users\Sander\Downloads\code\Password Generator\Passgen.exe"

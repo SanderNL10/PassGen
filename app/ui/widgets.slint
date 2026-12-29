@@ -1,11 +1,38 @@
 import { Theme, Fx } from "theme.slint";
 
+/// Keyboard focus for a clickable widget: Tab reaches it, Space or Enter activates it.
+component KeyFocus inherits FocusScope {
+    in property <length> radius: 8px;
+    in property <color> ring: Theme.text-primary;
+    callback activated();
+
+    focus-on-click: false;
+    key-pressed(e) => {
+        if (e.text == " " || e.text == Key.Return) {
+            root.activated();
+            return accept;
+        }
+        return reject;
+    }
+    Rectangle {
+        border-radius: root.radius;
+        border-width: root.has-focus ? 2px : 0px;
+        border-color: root.ring;
+    }
+}
+
 export component NavItem inherits Rectangle {
     in property <string> label;
     in property <string> badge: "";
     in property <bool> active: false;
-    in property <int> icon: 0; // 0 key, 1 clock, 2 shield, 3 update
+    in property <int> icon: 0; // 0 key, 1 clock, 2 shield, 3 sliders
     callback clicked();
+
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-item-selected: root.active;
+    out property <bool> has-focus: fs.has-focus;
+    accessible-action-default => { root.activate(); }
 
     property <bool> icon-kick: false;
     kick-timer := Timer {
@@ -92,7 +119,7 @@ export component NavItem inherits Rectangle {
                         viewbox-height: 24;
                         stroke: active ? Theme.text-primary : Theme.text-secondary;
                         stroke-width: 1.7px;
-                        commands: "M 12 4 L 12 15 M 7 10 L 12 15 L 17 10 M 5 20 L 19 20";
+                        commands: "M 3 7 L 12 7 M 18 7 L 21 7 M 12 7 A 3 3 0 1 0 18 7 A 3 3 0 1 0 12 7 M 3 17 L 6 17 M 12 17 L 21 17 M 6 17 A 3 3 0 1 0 12 17 A 3 3 0 1 0 6 17";
                     }
                     }
                 }
@@ -116,15 +143,22 @@ export component NavItem inherits Rectangle {
         }
     }
 
+    function activate() {
+        if Fx.on {
+            root.icon-kick = true;
+            kick-timer.running = true;
+        }
+        root.clicked();
+    }
+
+    fs := KeyFocus {
+        radius: 8px;
+        activated => { root.activate(); }
+    }
+
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => {
-            if Fx.on {
-                root.icon-kick = true;
-                kick-timer.running = true;
-            }
-            root.clicked();
-        }
+        clicked => { root.activate(); }
     }
 }
 
@@ -134,6 +168,12 @@ export component PresetBtn inherits Rectangle {
     in property <bool> mono: true;
     in property <length> pad-x: 8px;
     callback clicked();
+
+    accessible-role: radio-button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.active;
+    accessible-action-default => { root.activate(); }
 
     property <bool> btn-kick: false;
     kick-timer := Timer {
@@ -166,15 +206,23 @@ export component PresetBtn inherits Rectangle {
         vertical-alignment: center;
     }
 
+    function activate() {
+        if Fx.on {
+            root.btn-kick = true;
+            kick-timer.running = true;
+        }
+        root.clicked();
+    }
+
+    fs := KeyFocus {
+        radius: 6px;
+        ring: root.active ? #6f6f78 : Theme.text-primary;
+        activated => { root.activate(); }
+    }
+
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => {
-            if Fx.on {
-                root.btn-kick = true;
-                kick-timer.running = true;
-            }
-            root.clicked();
-        }
+        clicked => { root.activate(); }
     }
 }
 
@@ -182,6 +230,12 @@ export component OptionToggle inherits Rectangle {
     in property <string> label;
     in property <bool> on: false;
     callback clicked();
+
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.activate(); }
 
     height: 36px;
     border-radius: 8px;
@@ -219,6 +273,8 @@ export component OptionToggle inherits Rectangle {
             y: (parent.height - self.height) / 2;
             border-radius: 9px;
             background: on ? Theme.text-primary : (ta.has-hover ? #f5f5f72e : #f5f5f71f);
+            border-width: on ? 0px : 1px;
+            border-color: #8a8a92;
             animate background { duration: Fx.on ? 170ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
             Rectangle {
                 property <length> knob-w: (Fx.on && ta.pressed) ? 16px : 12px;
@@ -234,9 +290,18 @@ export component OptionToggle inherits Rectangle {
 
     }
 
+    function activate() {
+        root.clicked();
+    }
+
+    fs := KeyFocus {
+        radius: 8px;
+        activated => { root.activate(); }
+    }
+
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { root.activate(); }
     }
 }
 
@@ -247,6 +312,11 @@ export component ActionBtn inherits Rectangle {
     in property <bool> ghost: false;
     in property <bool> disabled: false;
     callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: !root.disabled;
+    accessible-action-default => { root.activate(); }
 
     property <bool> btn-kick: false;
     kick-timer := Timer {
@@ -307,18 +377,27 @@ export component ActionBtn inherits Rectangle {
         }
     }
 
+    function activate() {
+        if !root.disabled {
+            if Fx.on {
+                root.btn-kick = true;
+                kick-timer.running = true;
+            }
+            root.clicked();
+        }
+    }
+
+    fs := KeyFocus {
+        enabled: !root.disabled;
+        radius: 8px;
+        ring: (root.primary || root.copied) ? #6f6f78 : Theme.text-primary;
+        activated => { root.activate(); }
+    }
+
     ta := TouchArea {
         enabled: !root.disabled;
         mouse-cursor: root.disabled ? default : pointer;
-        clicked => {
-            if !root.disabled {
-                if Fx.on {
-                    root.btn-kick = true;
-                    kick-timer.running = true;
-                }
-                root.clicked();
-            }
-        }
+        clicked => { root.activate(); }
     }
 }
 
@@ -326,7 +405,21 @@ export component LengthSlider inherits Rectangle {
     in property <int> min-val: 8;
     in property <int> max-val: 64;
     in-out property <int> value: 16;
+    in property <string> label;
     callback changed(int);
+
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: root.min-val;
+    accessible-value-maximum: root.max-val;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.step(1); }
+    accessible-action-decrement => { root.step(-1); }
+
+    function step(by: int) {
+        root.changed(clamp(root.value + by, root.min-val, root.max-val));
+    }
 
     height: 22px;
     background: transparent;
@@ -361,9 +454,29 @@ export component LengthSlider inherits Rectangle {
         height: sz;
         border-radius: sz / 2;
         background: Theme.text-primary;
-        border-width: 2px;
+        border-width: fs.has-focus ? 5px : 2px;
         border-color: Theme.bg-sidebar;
         animate width, height, x, y { duration: Fx.on ? 120ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    }
+
+    fs := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.LeftArrow || e.text == Key.DownArrow) { root.step(-1); return accept; }
+            if (e.text == Key.RightArrow || e.text == Key.UpArrow) { root.step(1); return accept; }
+            if (e.text == Key.PageDown) { root.step(-10); return accept; }
+            if (e.text == Key.PageUp) { root.step(10); return accept; }
+            if (e.text == Key.Home) { root.changed(root.min-val); return accept; }
+            if (e.text == Key.End) { root.changed(root.max-val); return accept; }
+            return reject;
+        }
+        Rectangle {
+            border-radius: 6px;
+            border-width: parent.has-focus ? 2px : 0px;
+            border-color: Theme.text-primary;
+            x: -4px;
+            width: parent.width + 8px;
+        }
     }
 
     ta := TouchArea {
@@ -390,3 +503,206 @@ export component LengthSlider inherits Rectangle {
     }
 }
 
+
+/// Group of PresetBtn in one recessed track.
+export component Segment inherits Rectangle {
+    height: 32px;
+    border-radius: 8px;
+    background: Theme.well;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    accessible-role: radio-group;
+
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        @children
+    }
+}
+
+/// Opens another page; `value` says what is set there.
+export component LinkRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label + ", " + root.value;
+    accessible-action-default => { root.clicked(); }
+
+    height: 36px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.hairline-strong : Theme.hairline;
+    background: ta.has-hover ? Theme.raised : Theme.well;
+    animate background, border-color { duration: Fx.fast; }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        Text { text: root.label; font-size: 14px; color: Theme.text-primary; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: root.value; font-size: 13px; color: Theme.text-secondary; vertical-alignment: center; }
+        Path {
+            width: 6px;
+            height: 10px;
+            y: 13px;
+            viewbox-width: 6;
+            viewbox-height: 10;
+            stroke: Theme.text-secondary;
+            stroke-width: 1.5px;
+            commands: "M 1 1 L 5 5 L 1 9";
+        }
+    }
+
+    KeyFocus { activated => { root.clicked(); } }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Labelled one-line field for a set of characters.
+export component CharField inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in-out property <string> text;
+    callback edited(string);
+
+    height: 36px;
+    border-radius: 8px;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Theme.text-primary : ta.has-hover ? Theme.hairline-strong : Theme.hairline;
+    background: Theme.well;
+
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { input.focus(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        Text { width: 100px; text: root.label; font-size: 14px; color: Theme.text-primary; vertical-alignment: center; }
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+            if root.text == "" : Text {
+                x: 0px;
+                height: 100%;
+                text: root.hint;
+                font-size: 14px;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+            }
+            input := TextInput {
+                width: 100%;
+                height: 100%;
+                text <=> root.text;
+                font-family: "Cascadia Mono";
+                font-size: 14px;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+                single-line: true;
+                accessible-role: text-input;
+                accessible-label: root.label;
+                accessible-value: self.text;
+                accessible-placeholder-text: root.hint;
+                edited => { root.edited(self.text); }
+            }
+        }
+    }
+}
+
+component StepBtn inherits Rectangle {
+    in property <string> name;
+    in property <bool> plus;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    opacity: root.enabled ? 1.0 : 0.35;
+    background: ta.has-hover && root.enabled ? Theme.raised-hover : transparent;
+
+    Rectangle { width: 10px; height: 1.5px; background: Theme.text-primary; }
+    if root.plus : Rectangle { width: 1.5px; height: 10px; background: Theme.text-primary; }
+    KeyFocus { enabled: root.enabled; radius: 6px; activated => { root.clicked(); } }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Small number with minus and plus.
+export component Stepper inherits Rectangle {
+    in property <string> label;
+    in property <int> value;
+    in property <int> max-val: 9;
+    in property <bool> enabled: true;
+    callback changed(int);
+
+    height: 36px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    background: Theme.well;
+    opacity: root.enabled ? 1.0 : 0.5;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 4px;
+        Text { text: root.label; font-size: 14px; color: Theme.text-primary; vertical-alignment: center; horizontal-stretch: 1; }
+        StepBtn {
+            y: 4px;
+            name: "Fewer, " + root.label;
+            enabled: root.enabled && root.value > 0;
+            clicked => { root.changed(root.value - 1); }
+        }
+        Text {
+            width: 22px;
+            text: root.value;
+            font-family: "Cascadia Mono";
+            font-size: 14px;
+            color: Theme.text-primary;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-label: root.label + ": " + root.value;
+        }
+        StepBtn {
+            y: 4px;
+            name: "More, " + root.label;
+            plus: true;
+            enabled: root.enabled && root.value < root.max-val;
+            clicked => { root.changed(root.value + 1); }
+        }
+    }
+}
+
+/// Invisible button over a row or panel that draws itself.
+export component HitArea inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <length> radius: 8px;
+    out property <bool> has-hover: ta.has-hover;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-action-default => { root.clicked(); }
+
+    KeyFocus { radius: root.radius; activated => { root.clicked(); } }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

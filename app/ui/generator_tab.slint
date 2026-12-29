@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
-import { BulkRow, CharCell, Fx, Theme } from "theme.slint";
-import { ActionBtn, LengthSlider, OptionToggle, PresetBtn } from "widgets.slint";
+import { BulkRow, CharLine, Fx, Theme } from "theme.slint";
+import { ActionBtn, CharField, HitArea, LengthSlider, LinkRow, OptionToggle, PresetBtn, Segment, Stepper } from "widgets.slint";
 
 export component GeneratorTab inherits VerticalLayout {
     in property <int> gen-mode; // 0 = Random, 1 = Passphrase, 2 = PIN
@@ -8,8 +8,10 @@ export component GeneratorTab inherits VerticalLayout {
     in property <[BulkRow]> bulk-items;
     in property <bool> gen-flash;
     in property <bool> copied-main;
-    in property <bool> use-colored-chars;
-    in property <[CharCell]> password-chars;
+    in property <[CharLine]> password-lines;
+    in property <float> password-size;
+    in property <string> password-error;
+    in property <string> strength-text;
     in property <string> password-text;
     in property <int> length-val;
     in property <int> word-count;
@@ -25,6 +27,14 @@ export component GeneratorTab inherits VerticalLayout {
     in property <bool> opt-upper;
     in property <bool> opt-symbols;
     in property <bool> opt-no-ambiguous;
+    in-out property <bool> rules-open;
+    in property <bool> rules-custom;
+    in property <int> preset; // -1 = custom
+    in-out property <string> symbol-set;
+    in-out property <string> never-use;
+    in property <int> min-digits;
+    in property <int> min-symbols;
+    in property <bool> opt-start-letter;
 
     callback set-mode(int);
     callback set-bulk-count(int);
@@ -40,6 +50,14 @@ export component GeneratorTab inherits VerticalLayout {
     callback set-pin-preset(int);
     callback set-pin-slide(int);
     callback toggle-option(string);
+    callback set-preset(int);
+    callback edit-symbol-set(string);
+    callback edit-never-use(string);
+    callback set-min-digits(int);
+    callback set-min-symbols(int);
+    callback show-rules(bool);
+
+    property <bool> bulk: root.bulk-count > 1;
 
     VerticalLayout {
         vertical-stretch: 1;
@@ -62,26 +80,16 @@ export component GeneratorTab inherits VerticalLayout {
                 vertical-alignment: center;
             }
 
-            Rectangle {
-                height: 32px;
-                border-radius: 8px;
-                background: Theme.well;
-                border-width: 1px;
-                border-color: Theme.hairline;
-
-                HorizontalLayout {
-                    padding: 2px;
-                    spacing: 2px;
-                    PresetBtn { label: "Random"; mono: false; pad-x: 10px; active: root.gen-mode == 0; clicked => { root.set-mode(0); } }
-                    PresetBtn { label: "Passphrase"; mono: false; pad-x: 10px; active: root.gen-mode == 1; clicked => { root.set-mode(1); } }
-                    PresetBtn { label: "PIN"; mono: false; pad-x: 10px; active: root.gen-mode == 2; clicked => { root.set-mode(2); } }
-                }
+            Segment {
+            PresetBtn { label: "Random"; mono: false; pad-x: 10px; active: root.gen-mode == 0; clicked => { root.set-mode(0); } }
+            PresetBtn { label: "Passphrase"; mono: false; pad-x: 10px; active: root.gen-mode == 1; clicked => { root.set-mode(1); } }
+            PresetBtn { label: "PIN"; mono: false; pad-x: 10px; active: root.gen-mode == 2; clicked => { root.set-mode(2); } }
             }
         }
 
         // Output card (single well OR bulk list)
         Rectangle {
-            vertical-stretch: root.bulk-count > 1 ? 1 : 0;
+            vertical-stretch: root.bulk ? 1 : 0;
             background: Theme.surface;
             border-radius: 12px;
             border-width: 1px;
@@ -91,49 +99,51 @@ export component GeneratorTab inherits VerticalLayout {
                 padding: 12px;
                 spacing: 8px;
 
-                if root.bulk-count == 1 : Rectangle {
-                    height: 68px;
+                if !root.bulk : Rectangle {
+                    height: 86px;
                     border-radius: 8px;
                     background: root.gen-flash ? #f5f5f714 : Theme.well;
                     animate background { duration: Fx.slow; easing: ease-out; }
                     border-width: 1px;
-                    border-color: root.copied-main ? Theme.ok : well-ta.has-hover ? Theme.hairline-strong : Theme.hairline;
+                    border-color: root.copied-main ? Theme.ok : well.has-hover ? Theme.hairline-strong : Theme.hairline;
                     animate border-color { duration: Fx.fast; }
 
-                    if root.use-colored-chars : HorizontalLayout {
+                    if root.password-error == "" && root.gen-mode != 1 : VerticalLayout {
                         alignment: center;
-                        for cell in root.password-chars : Text {
-                            text: cell.ch;
-                            font-family: "Cascadia Mono";
-                            font-size: root.length-val > 22 && root.gen-mode == 0 ? 16px : 21px;
-                            font-weight: 400;
-                            color: cell.kind == 1 ? Theme.digit : cell.kind == 2 ? Theme.symbol : Theme.text-primary;
-                            vertical-alignment: center;
+                        for line in root.password-lines : HorizontalLayout {
+                            alignment: center;
+                            for cell in line.cells : Text {
+                                accessible-role: none; // the whole password is read from the button below
+                                text: cell.ch;
+                                font-family: "Cascadia Mono";
+                                font-size: root.password-size * 1px;
+                                color: cell.kind == 1 ? Theme.digit : cell.kind == 2 ? Theme.symbol : Theme.text-primary;
+                            }
                         }
                     }
 
-                    if !root.use-colored-chars : HorizontalLayout {
+                    if root.password-error != "" || root.gen-mode == 1 : HorizontalLayout {
                         padding-left: 14px;
                         padding-right: 14px;
                         Text {
-                            text: root.password-text;
-                            font-family: "Cascadia Mono";
-                            font-size: root.gen-mode == 1 ? 15px : 14px;
-                            font-weight: 400;
+                            text: root.password-error != "" ? root.password-error : root.password-text;
+                            font-family: root.password-error != "" ? "Segoe UI" : "Cascadia Mono";
+                            font-size: root.password-error != "" ? 15px : 18px;
                             color: Theme.text-primary;
-                            wrap: root.gen-mode == 1 ? word-wrap : char-wrap;
+                            wrap: word-wrap;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
                     }
 
-                    well-ta := TouchArea {
-                        mouse-cursor: pointer;
+                    well := HitArea {
+                        label: root.password-error != "" ? root.password-error : "Generated password. Copy";
+                        value: root.password-text;
                         clicked => { root.copy-current(); }
                     }
                 }
 
-                if root.bulk-count > 1 : Rectangle {
+                if root.bulk : Rectangle {
                     vertical-stretch: 1;
                     border-radius: 8px;
                     background: Theme.well;
@@ -141,6 +151,16 @@ export component GeneratorTab inherits VerticalLayout {
                     border-color: root.copied-main ? Theme.ok : Theme.hairline;
                     animate border-color { duration: Fx.fast; }
                     clip: true;
+
+                    if root.password-error != "" : Text {
+                        width: parent.width - 28px;
+                        text: root.password-error;
+                        font-size: 15px;
+                        color: Theme.text-primary;
+                        wrap: word-wrap;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
 
                     ScrollView {
                         VerticalLayout {
@@ -164,9 +184,9 @@ export component GeneratorTab inherits VerticalLayout {
                                     Text {
                                         text: item.index-label;
                                         font-family: "Cascadia Mono";
-                                        font-size: 11px;
-                                        color: Theme.text-muted;
-                                        width: 20px;
+                                        font-size: 13px;
+                                        color: Theme.text-secondary;
+                                        width: 22px;
                                         vertical-alignment: center;
                                     }
 
@@ -182,17 +202,19 @@ export component GeneratorTab inherits VerticalLayout {
 
                                     Text {
                                         text: item.copied ? "Copied" : "Copy";
-                                        font-size: 12px;
+                                        font-size: 13px;
                                         font-weight: 500;
-                                        color: item.copied ? Theme.ok : row-ta.has-hover ? Theme.text-primary : Theme.text-muted;
-                                        width: 46px;
+                                        color: item.copied ? Theme.ok : row-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+                                        width: 50px;
                                         horizontal-alignment: right;
                                         vertical-alignment: center;
                                     }
                                 }
 
-                                row-ta := TouchArea {
-                                    mouse-cursor: pointer;
+                                row-ta := HitArea {
+                                    label: (item.copied ? "Copied password " : "Copy password ") + item.index-label;
+                                    value: item.value;
+                                    radius: 6px;
                                     clicked => { root.copy-bulk-row(idx); }
                                 }
                             }
@@ -201,7 +223,7 @@ export component GeneratorTab inherits VerticalLayout {
                 }
 
                 // 4-segment strength bar (single mode)
-                if root.bulk-count == 1 : HorizontalLayout {
+                if !root.bulk : HorizontalLayout {
                     spacing: 6px;
                     for lvl in [1, 2, 3, 4] : Rectangle {
                         height: 3px;
@@ -211,10 +233,17 @@ export component GeneratorTab inherits VerticalLayout {
                     }
                 }
 
-                Text {
-                    text: root.entropy-sub;
-                    font-size: 12px;
-                    color: Theme.text-secondary;
+                HorizontalLayout {
+                    height: 20px;
+                    spacing: 10px;
+                    Text { text: root.strength-text; font-size: 14px; font-weight: 500; color: Theme.text-primary; vertical-alignment: center; }
+                    Text { text: root.entropy-sub; font-size: 14px; color: Theme.text-secondary; vertical-alignment: center; horizontal-stretch: 1; }
+                    if root.gen-mode != 2 && root.password-error == "" : Text {
+                        text: root.bulk ? "Click a row to copy it" : "Click or Ctrl+C to copy";
+                        font-size: 13px;
+                        color: Theme.text-secondary;
+                        vertical-alignment: center;
+                    }
                 }
             }
         }
@@ -228,7 +257,7 @@ export component GeneratorTab inherits VerticalLayout {
 
             VerticalLayout {
             // Random options
-            if root.gen-mode == 0 : VerticalLayout {
+            if root.gen-mode == 0 && !root.rules-open : VerticalLayout {
                 padding: 12px;
                 spacing: 8px;
 
@@ -246,21 +275,11 @@ export component GeneratorTab inherits VerticalLayout {
                         spacing: 10px;
                         alignment: end;
 
-                        Rectangle {
-                            height: 32px;
-                            border-radius: 8px;
-                            background: Theme.well;
-                            border-width: 1px;
-                            border-color: Theme.hairline;
-
-                            HorizontalLayout {
-                                padding: 2px;
-                                spacing: 2px;
-                                PresetBtn { label: "12"; active: root.length-val == 12; clicked => { root.set-length-preset(12); } }
-                                PresetBtn { label: "16"; active: root.length-val == 16; clicked => { root.set-length-preset(16); } }
-                                PresetBtn { label: "24"; active: root.length-val == 24; clicked => { root.set-length-preset(24); } }
-                                PresetBtn { label: "32"; active: root.length-val == 32; clicked => { root.set-length-preset(32); } }
-                            }
+                        Segment {
+                                                PresetBtn { label: "16"; active: root.length-val == 16; clicked => { root.set-length-preset(16); } }
+                        PresetBtn { label: "20"; active: root.length-val == 20; clicked => { root.set-length-preset(20); } }
+                        PresetBtn { label: "24"; active: root.length-val == 24; clicked => { root.set-length-preset(24); } }
+                        PresetBtn { label: "32"; active: root.length-val == 32; clicked => { root.set-length-preset(32); } }
                         }
 
                         Text {
@@ -276,32 +295,70 @@ export component GeneratorTab inherits VerticalLayout {
                     }
                 }
 
-                LengthSlider {
+                if !root.bulk : LengthSlider {
+                    label: "Length";
                     min-val: 8;
-                    max-val: 64;
+                    max-val: 128;
                     value: root.length-val;
                     changed(v) => { root.set-length-slide(v); }
                 }
 
-                Rectangle { height: 1px; background: Theme.hairline; }
+                if !root.bulk : Rectangle { height: 1px; background: Theme.hairline; }
+
+                // Bulk mode fits the four sets in one row to leave room for the list.
+                if root.bulk : HorizontalLayout {
+                    spacing: 8px;
+                    OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "a-z"; on: root.opt-lower; clicked => { root.toggle-option("lowercase"); } }
+                    OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "A-Z"; on: root.opt-upper; clicked => { root.toggle-option("uppercase"); } }
+                    OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "0-9"; on: root.opt-digits; clicked => { root.toggle-option("digits"); } }
+                    OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "#$!"; on: root.opt-symbols; clicked => { root.toggle-option("symbols"); } }
+                }
+
+                if !root.bulk : HorizontalLayout {
+                    spacing: 8px;
+                    OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "Lowercase"; on: root.opt-lower; clicked => { root.toggle-option("lowercase"); } }
+                    OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "Numbers"; on: root.opt-digits; clicked => { root.toggle-option("digits"); } }
+                }
+
+                if !root.bulk : HorizontalLayout {
+                    spacing: 8px;
+                    OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "Uppercase"; on: root.opt-upper; clicked => { root.toggle-option("uppercase"); } }
+                    OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "Symbols"; on: root.opt-symbols; clicked => { root.toggle-option("symbols"); } }
+                }
 
                 HorizontalLayout {
                     spacing: 8px;
-                    OptionToggle { horizontal-stretch: 1; label: "Lowercase"; on: root.opt-lower; clicked => { root.toggle-option("lowercase"); } }
-                    OptionToggle { horizontal-stretch: 1; label: "Numbers"; on: root.opt-digits; clicked => { root.toggle-option("digits"); } }
+                    OptionToggle { width: (root.width - 80px) / 2; label: "No look-alikes"; on: root.opt-no-ambiguous; clicked => { root.toggle-option("excludeAmbiguous"); } }
+                    LinkRow { width: (root.width - 80px) / 2; label: "Site rules"; value: root.rules-custom ? "Custom" : "Standard"; clicked => { root.show-rules(true); } }
                 }
+            }
+
+            // Site rules (second page of the Random options)
+            if root.gen-mode == 0 && root.rules-open : VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Segment {
+                        PresetBtn { label: "Most sites"; mono: false; active: root.preset == 0; clicked => { root.set-preset(0); } }
+                        PresetBtn { label: "No symbols"; mono: false; active: root.preset == 1; clicked => { root.set-preset(1); } }
+                        PresetBtn { label: "Wi-Fi"; mono: false; active: root.preset == 2; clicked => { root.set-preset(2); } }
+                        PresetBtn { label: "Older sites"; mono: false; active: root.preset == 3; clicked => { root.set-preset(3); } }
+                    }
+                    ActionBtn { ghost: true; label: "Done"; clicked => { root.show-rules(false); } }
+                }
+
+                CharField { label: "Symbols"; hint: "None"; text <=> root.symbol-set; edited(t) => { root.edit-symbol-set(t); } }
+                CharField { label: "Never use"; hint: "Characters a site rejects"; text <=> root.never-use; edited(t) => { root.edit-never-use(t); } }
 
                 HorizontalLayout {
                     spacing: 8px;
-                    OptionToggle { horizontal-stretch: 1; label: "Uppercase"; on: root.opt-upper; clicked => { root.toggle-option("uppercase"); } }
-                    OptionToggle { horizontal-stretch: 1; label: "Symbols"; on: root.opt-symbols; clicked => { root.toggle-option("symbols"); } }
+                    Stepper { horizontal-stretch: 1; preferred-width: 0px; label: "Min. numbers"; value: root.min-digits; enabled: root.opt-digits; changed(v) => { root.set-min-digits(v); } }
+                    Stepper { horizontal-stretch: 1; preferred-width: 0px; label: "Min. symbols"; value: root.min-symbols; enabled: root.opt-symbols; changed(v) => { root.set-min-symbols(v); } }
                 }
 
-                OptionToggle {
-                    label: "Exclude look-alikes";
-                    on: root.opt-no-ambiguous;
-                    clicked => { root.toggle-option("excludeAmbiguous"); }
-                }
+                OptionToggle { label: "Start with a letter"; on: root.opt-start-letter; clicked => { root.toggle-option("startWithLetter"); } }
             }
 
             // Passphrase options
@@ -323,20 +380,11 @@ export component GeneratorTab inherits VerticalLayout {
                         spacing: 10px;
                         alignment: end;
 
-                        Rectangle {
-                            height: 32px;
-                            border-radius: 8px;
-                            background: Theme.well;
-                            border-width: 1px;
-                            border-color: Theme.hairline;
-
-                            HorizontalLayout {
-                                padding: 2px;
-                                spacing: 2px;
-                                PresetBtn { label: "4"; active: root.word-count == 4; clicked => { root.set-word-count-preset(4); } }
-                                PresetBtn { label: "5"; active: root.word-count == 5; clicked => { root.set-word-count-preset(5); } }
-                                PresetBtn { label: "6"; active: root.word-count == 6; clicked => { root.set-word-count-preset(6); } }
-                            }
+                        Segment {
+                        PresetBtn { label: "4"; active: root.word-count == 4; clicked => { root.set-word-count-preset(4); } }
+                        PresetBtn { label: "5"; active: root.word-count == 5; clicked => { root.set-word-count-preset(5); } }
+                        PresetBtn { label: "6"; active: root.word-count == 6; clicked => { root.set-word-count-preset(6); } }
+                                PresetBtn { label: "7"; active: root.word-count == 7; clicked => { root.set-word-count-preset(7); } }
                         }
 
                         Text {
@@ -352,14 +400,15 @@ export component GeneratorTab inherits VerticalLayout {
                     }
                 }
 
-                LengthSlider {
+                if !root.bulk : LengthSlider {
+                    label: "Words";
                     min-val: 3;
                     max-val: 8;
                     value: root.word-count;
                     changed(v) => { root.set-word-count-slide(v); }
                 }
 
-                Rectangle { height: 1px; background: Theme.hairline; }
+                if !root.bulk : Rectangle { height: 1px; background: Theme.hairline; }
 
                 HorizontalLayout {
                     alignment: space-between;
@@ -371,28 +420,18 @@ export component GeneratorTab inherits VerticalLayout {
                         vertical-alignment: center;
                     }
 
-                    Rectangle {
-                        height: 32px;
-                        border-radius: 8px;
-                        background: Theme.well;
-                        border-width: 1px;
-                        border-color: Theme.hairline;
-
-                        HorizontalLayout {
-                            padding: 2px;
-                            spacing: 2px;
-                            PresetBtn { label: "-"; active: root.pp-sep == 0; clicked => { root.set-pp-sep(0); } }
-                            PresetBtn { label: "_"; active: root.pp-sep == 1; clicked => { root.set-pp-sep(1); } }
-                            PresetBtn { label: "Space"; mono: false; pad-x: 10px; active: root.pp-sep == 2; clicked => { root.set-pp-sep(2); } }
-                            PresetBtn { label: "."; active: root.pp-sep == 3; clicked => { root.set-pp-sep(3); } }
-                        }
+                    Segment {
+                    PresetBtn { label: "-"; active: root.pp-sep == 0; clicked => { root.set-pp-sep(0); } }
+                    PresetBtn { label: "_"; active: root.pp-sep == 1; clicked => { root.set-pp-sep(1); } }
+                    PresetBtn { label: "Space"; mono: false; pad-x: 10px; active: root.pp-sep == 2; clicked => { root.set-pp-sep(2); } }
+                    PresetBtn { label: "."; active: root.pp-sep == 3; clicked => { root.set-pp-sep(3); } }
                     }
                 }
 
                 HorizontalLayout {
                     spacing: 8px;
-                    OptionToggle { horizontal-stretch: 1; label: "Capitalize"; on: root.pp-capitalize; clicked => { root.toggle-pp-option("capitalize"); } }
-                    OptionToggle { horizontal-stretch: 1; label: "Add number"; on: root.pp-number; clicked => { root.toggle-pp-option("number"); } }
+                    OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "Capitalize"; on: root.pp-capitalize; clicked => { root.toggle-pp-option("capitalize"); } }
+                    OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "Add number"; on: root.pp-number; clicked => { root.toggle-pp-option("number"); } }
                 }
             }
 
@@ -415,20 +454,10 @@ export component GeneratorTab inherits VerticalLayout {
                         spacing: 10px;
                         alignment: end;
 
-                        Rectangle {
-                            height: 32px;
-                            border-radius: 8px;
-                            background: Theme.well;
-                            border-width: 1px;
-                            border-color: Theme.hairline;
-
-                            HorizontalLayout {
-                                padding: 2px;
-                                spacing: 2px;
-                                PresetBtn { label: "4"; active: root.pin-length == 4; clicked => { root.set-pin-preset(4); } }
-                                PresetBtn { label: "6"; active: root.pin-length == 6; clicked => { root.set-pin-preset(6); } }
-                                PresetBtn { label: "8"; active: root.pin-length == 8; clicked => { root.set-pin-preset(8); } }
-                            }
+                        Segment {
+                        PresetBtn { label: "4"; active: root.pin-length == 4; clicked => { root.set-pin-preset(4); } }
+                        PresetBtn { label: "6"; active: root.pin-length == 6; clicked => { root.set-pin-preset(6); } }
+                        PresetBtn { label: "8"; active: root.pin-length == 8; clicked => { root.set-pin-preset(8); } }
                         }
 
                         Text {
@@ -444,7 +473,8 @@ export component GeneratorTab inherits VerticalLayout {
                     }
                 }
 
-                LengthSlider {
+                if !root.bulk : LengthSlider {
+                    label: "Digits";
                     min-val: 4;
                     max-val: 12;
                     value: root.pin-length;
@@ -454,7 +484,7 @@ export component GeneratorTab inherits VerticalLayout {
             }
         }
 
-        if root.bulk-count == 1 : Rectangle { vertical-stretch: 1; }
+        if !root.bulk : Rectangle { vertical-stretch: 1; }
     }
 
     // Bottom action bar (left: Qty bulk selector, right: Regenerate + Copy / Copy all)
@@ -479,28 +509,18 @@ export component GeneratorTab inherits VerticalLayout {
                 alignment: start;
 
                 Text {
-                    text: "Qty";
+                    text: "How many";
                     font-size: 13px;
                     color: Theme.text-secondary;
                     vertical-alignment: center;
                 }
 
-                Rectangle {
+                Segment {
                     y: 14px;
-                    height: 32px;
-                    border-radius: 8px;
-                    background: Theme.well;
-                    border-width: 1px;
-                    border-color: Theme.hairline;
-
-                    HorizontalLayout {
-                        padding: 2px;
-                        spacing: 2px;
-                        PresetBtn { label: "1"; pad-x: 6px; active: root.bulk-count == 1; clicked => { root.set-bulk-count(1); } }
-                        PresetBtn { label: "5"; pad-x: 6px; active: root.bulk-count == 5; clicked => { root.set-bulk-count(5); } }
-                        PresetBtn { label: "10"; pad-x: 6px; active: root.bulk-count == 10; clicked => { root.set-bulk-count(10); } }
-                        PresetBtn { label: "25"; pad-x: 6px; active: root.bulk-count == 25; clicked => { root.set-bulk-count(25); } }
-                    }
+                PresetBtn { label: "1"; pad-x: 6px; active: root.bulk-count == 1; clicked => { root.set-bulk-count(1); } }
+                PresetBtn { label: "5"; pad-x: 6px; active: root.bulk-count == 5; clicked => { root.set-bulk-count(5); } }
+                PresetBtn { label: "10"; pad-x: 6px; active: root.bulk-count == 10; clicked => { root.set-bulk-count(10); } }
+                PresetBtn { label: "25"; pad-x: 6px; active: root.bulk-count == 25; clicked => { root.set-bulk-count(25); } }
                 }
             }
 
@@ -516,7 +536,7 @@ export component GeneratorTab inherits VerticalLayout {
 
                 ActionBtn {
                     y: 12px;
-                    label: root.bulk-count > 1
+                    label: root.bulk
                         ? (root.copied-main ? "Copied " + root.bulk-count : "Copy all (" + root.bulk-count + ")")
                         : (root.copied-main ? "Copied" : "Copy");
                     primary: true;

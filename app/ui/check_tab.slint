@@ -68,6 +68,10 @@ export component CheckTab inherits VerticalLayout {
                     font-family: "Cascadia Mono";
                     font-size: 15px;
                     color: Theme.text-primary;
+                    single-line: true;
+                    accessible-role: text-input;
+                    accessible-label: "Password to check";
+                    accessible-value: root.check-reveal ? self.text : "Hidden";
                     input-type: root.check-reveal ? InputType.text : InputType.password;
                     animate x { duration: Fx.on ? 140ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
                     edited => { root.check-changed(self.text); }
@@ -84,6 +88,7 @@ export component CheckTab inherits VerticalLayout {
                     root.ui-tap();
                     root.check-text = "";
                     root.check-changed("");
+                    check-input.focus(); // this button is about to disappear
                 }
             }
 

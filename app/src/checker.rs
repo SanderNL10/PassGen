@@ -66,6 +66,12 @@ const COMMON: &[&str] = &[
     "freedom",
 ];
 
+/// Common words, names, teams and places that attackers combine with digits and symbols.
+static COMMON_WORDS_RAW: &str = include_str!("common.txt");
+
+/// Longer input is judged on its first part, which keeps typing smooth after a huge paste.
+const MAX_ANALYZED: usize = 256;
+
 /// High-frequency weak roots attackers try first (matched raw and after leetspeak normalization).
 const WEAK_ROOTS: &[&str] = &[
     "password", "iloveyou", "sunshine", "princess", "football", "baseball", "computer", "welcome",
@@ -164,6 +170,7 @@ pub struct Check {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PatternKind {
     WeakRoot { leet: bool },
+    Word,
     KeyboardWalk,
     SequentialRun,
     RepeatChar,
@@ -241,37 +248,100 @@ fn char_pool(chars: &[char]) -> (f64, bool, bool, bool, bool) {
     (pool.max(1.0), lower, upper, digit, sym)
 }
 
-fn find_weak_roots(
-    chars: &[char],
-    lower: &[char],
-    norm_i: &[char],
-    norm_l: &[char],
-    out: &mut Vec<PatternMatch>,
-) {
-    let n = chars.len();
-    for &root in WEAK_ROOTS {
-        let rc: Vec<char> = root.chars().collect();
-        let rl = rc.len();
-        if rl > n {
-            continue;
+fn matches_at(text: &[char], at: usize, word: &str) -> bool {
+    text.len() >= at + word.len()
+        && text[at..]
+            .iter()
+            .zip(word.bytes())
+            .all(|(&c, b)| c == char::from(b))
+}
+
+fn find_words(lower: &[char], norm_i: &[char], norm_l: &[char], out: &mut Vec<PatternMatch>) {
+    let mut push = |i: usize, word: &str, bits: f64, kind: PatternKind| {
+        let end = i + word.len();
+        out.push(PatternMatch {
+            start: i,
+            end,
+            bits,
+            kind,
+            token: word.to_string(),
+        });
+    };
+    let listed = crate::generator::wordlist();
+    let list_bits = (listed.len() as f64).log2();
+    let letter = |i: usize| lower.get(i).is_some_and(char::is_ascii_alphabetic);
+    for i in 0..lower.len() {
+        let leet_at = |w: &str| matches_at(norm_i, i, w) || matches_at(norm_l, i, w);
+        for &root in WEAK_ROOTS {
+            if matches_at(lower, i, root) {
+                push(i, root, 10.0, PatternKind::WeakRoot { leet: false });
+            } else if leet_at(root) {
+                push(i, root, 11.0, PatternKind::WeakRoot { leet: true });
+            }
         }
-        for i in 0..=(n - rl) {
-            let raw_hit = lower[i..i + rl] == rc[..];
-            let leet_hit = !raw_hit && (norm_i[i..i + rl] == rc[..] || norm_l[i..i + rl] == rc[..]);
-            if raw_hit || leet_hit {
-                let has_upper = chars[i..i + rl].iter().any(char::is_ascii_uppercase);
-                let bits =
-                    10.0 + if leet_hit { 1.0 } else { 0.0 } + if has_upper { 1.0 } else { 0.0 };
-                out.push(PatternMatch {
-                    start: i,
-                    end: i + rl,
-                    bits,
-                    kind: PatternKind::WeakRoot { leet: leet_hit },
-                    token: root.to_string(),
-                });
+        for word in COMMON_WORDS_RAW.lines() {
+            if matches_at(lower, i, word) {
+                push(i, word, 10.0, PatternKind::Word);
+            } else if word.len() > 4 && leet_at(word) {
+                push(i, word, 11.0, PatternKind::WeakRoot { leet: true });
+            }
+        }
+        for &word in listed {
+            // Three letters turn up in random text, so they count only when they stand alone.
+            let alone = (i == 0 || !letter(i - 1)) && !letter(i + word.len());
+            if (word.len() > 3 || alone) && matches_at(lower, i, word) {
+                push(i, word, list_bits, PatternKind::Word);
             }
         }
     }
+}
+
+const fn is_word(kind: PatternKind) -> bool {
+    matches!(kind, PatternKind::WeakRoot { .. } | PatternKind::Word)
+}
+
+/// Bits for capitals in words: one choice when every word has them, otherwise one per word.
+fn capital_bits(chars: &[char], selected: &[PatternMatch]) -> f64 {
+    let words = selected.iter().filter(|m| is_word(m.kind));
+    let capitalized = words
+        .clone()
+        .filter(|m| chars[m.start..m.end].iter().any(char::is_ascii_uppercase))
+        .count();
+    if capitalized == words.count() {
+        capitalized.min(1) as f64
+    } else {
+        capitalized as f64
+    }
+}
+
+/// Bits for the characters no pattern explains, in a password that contains words.
+fn leftover_bits(chars: &[char], covered: &[bool]) -> f64 {
+    let mut bits = 0.0;
+    let mut separator = None;
+    let mut i = 0;
+    while i < chars.len() {
+        if covered[i] {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < chars.len() && !covered[i] {
+            i += 1;
+        }
+        let mut run = &chars[start..i];
+        // The same separator before each next word is one choice, however often it repeats.
+        if i < chars.len()
+            && let [rest @ .., last] = run
+            && !last.is_ascii_alphanumeric()
+            && separator.replace(*last) == Some(*last)
+        {
+            run = rest;
+        }
+        if !run.is_empty() {
+            bits += run.len() as f64 * char_pool(run).0.log2();
+        }
+    }
+    bits
 }
 
 fn find_keyboard_walks(chars: &[char], out: &mut Vec<PatternMatch>) {
@@ -331,7 +401,7 @@ fn find_sequential_and_repeats(chars: &[char], pool: f64, out: &mut Vec<PatternM
         let len = j - i;
         if len >= 3 {
             #[allow(clippy::cast_precision_loss)]
-            let bits = pool_bits + (len - 1) as f64 * 0.5;
+            let bits = pool_bits + (len as f64).log2();
             out.push(PatternMatch {
                 start: i,
                 end: j,
@@ -405,7 +475,7 @@ fn find_sequential_and_repeats(chars: &[char], pool: f64, out: &mut Vec<PatternM
             if reps >= min_reps {
                 let end = idx + reps * p;
                 #[allow(clippy::cast_precision_loss)]
-                let bits = (p as f64) * pool_bits + (reps - 1) as f64;
+                let bits = (p as f64) * pool_bits + (reps as f64).log2();
                 out.push(PatternMatch {
                     start: idx,
                     end,
@@ -451,6 +521,10 @@ fn find_years(chars: &[char], out: &mut Vec<PatternMatch>) {
     }
 }
 
+fn is_common(text: &str) -> bool {
+    COMMON.contains(&text) || COMMON_WORDS_RAW.lines().any(|w| w == text)
+}
+
 struct Analysis {
     crack_time: String,
     tier: Tier,
@@ -458,8 +532,47 @@ struct Analysis {
     common_exact: Option<bool>, // Some(false) = raw, Some(true) = leet
 }
 
+/// The non-overlapping patterns that explain the password with the fewest bits: attackers try
+/// the cheapest explanation first. `pool_bits` is the price of a character no pattern covers.
+fn cheapest_cover(
+    candidates: Vec<PatternMatch>,
+    length: usize,
+    pool_bits: f64,
+) -> Vec<PatternMatch> {
+    // best[end] = (bits for the first `end` characters, last pattern used, if any)
+    let mut best: Vec<(f64, Option<usize>)> = vec![(0.0, None)];
+    for end in 1..=length {
+        let mut cheapest = (best[end - 1].0 + pool_bits, None);
+        for (i, m) in candidates.iter().enumerate().filter(|(_, m)| m.end == end) {
+            let bits = best[m.start].0 + m.bits;
+            if bits < cheapest.0 {
+                cheapest = (bits, Some(i));
+            }
+        }
+        best.push(cheapest);
+    }
+    let mut chosen = Vec::new();
+    let mut end = length;
+    while end > 0 {
+        if let Some(i) = best[end].1 {
+            chosen.push(i);
+            end = candidates[i].start;
+        } else {
+            end -= 1;
+        }
+    }
+    let mut selected: Vec<PatternMatch> = candidates
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| chosen.contains(i))
+        .map(|(_, m)| m)
+        .collect();
+    selected.sort_by_key(|m| m.start);
+    selected
+}
+
 fn analyze(password: &str) -> Analysis {
-    let chars: Vec<char> = password.chars().collect();
+    let chars: Vec<char> = password.chars().take(MAX_ANALYZED).collect();
     if chars.is_empty() {
         return Analysis {
             crack_time: "instantly".into(),
@@ -482,7 +595,7 @@ fn analyze(password: &str) -> Analysis {
         .collect();
 
     let lower_s: String = lower.iter().collect();
-    if COMMON.contains(&lower_s.as_str()) {
+    if is_common(&lower_s) {
         return Analysis {
             crack_time: "instantly".into(),
             tier: Tier::ExtremelyUnsafe,
@@ -492,7 +605,7 @@ fn analyze(password: &str) -> Analysis {
     }
     let leet_as_i: String = norm_i.iter().collect();
     let leet_as_l: String = norm_l.iter().collect();
-    if COMMON.contains(&leet_as_i.as_str()) || COMMON.contains(&leet_as_l.as_str()) {
+    if is_common(&leet_as_i) || is_common(&leet_as_l) {
         return Analysis {
             crack_time: "instantly".into(),
             tier: Tier::ExtremelyUnsafe,
@@ -505,46 +618,23 @@ fn analyze(password: &str) -> Analysis {
     let pool_bits = pool.log2().max(1.0);
 
     let mut candidates = Vec::new();
-    find_weak_roots(&chars, &lower, &norm_i, &norm_l, &mut candidates);
+    find_words(&lower, &norm_i, &norm_l, &mut candidates);
     find_keyboard_walks(&chars, &mut candidates);
     find_sequential_and_repeats(&chars, pool, &mut candidates);
     find_years(&chars, &mut candidates);
 
-    // Greedy non-overlapping selection maximizing entropy savings.
-    candidates.sort_by(|a, b| {
-        #[allow(clippy::cast_precision_loss)]
-        let save_a = (a.end - a.start) as f64 * pool_bits - a.bits;
-        #[allow(clippy::cast_precision_loss)]
-        let save_b = (b.end - b.start) as f64 * pool_bits - b.bits;
-        save_b
-            .total_cmp(&save_a)
-            .then_with(|| (b.end - b.start).cmp(&(a.end - a.start)))
-            .then_with(|| a.start.cmp(&b.start))
-    });
-
+    let selected = cheapest_cover(candidates, chars.len(), pool_bits);
     let mut covered = vec![false; chars.len()];
-    let mut selected = Vec::new();
-    for m in candidates {
-        #[allow(clippy::cast_precision_loss)]
-        let raw_span_bits = (m.end - m.start) as f64 * pool_bits;
-        if m.bits >= raw_span_bits {
-            continue;
-        }
-        if covered[m.start..m.end].iter().any(|&c| c) {
-            continue;
-        }
-        for c in &mut covered[m.start..m.end] {
-            *c = true;
-        }
-        selected.push(m);
+    for m in &selected {
+        covered[m.start..m.end].fill(true);
     }
-    selected.sort_by_key(|m| m.start);
 
-    let covered_count = covered.iter().filter(|&&c| c).count();
-    let unmatched = chars.len() - covered_count;
-    #[allow(clippy::cast_precision_loss)]
-    let bits =
-        (selected.iter().map(|m| m.bits).sum::<f64>() + (unmatched as f64) * pool_bits).max(1.0);
+    let rest = if selected.iter().any(|m| is_word(m.kind)) {
+        leftover_bits(&chars, &covered) + capital_bits(&chars, &selected)
+    } else {
+        covered.iter().filter(|&&c| !c).count() as f64 * pool_bits
+    };
+    let bits = (selected.iter().map(|m| m.bits).sum::<f64>() + rest).max(1.0);
     let secs = bits.exp2() / 2.0 / GUESSES_PER_SEC;
 
     Analysis {
@@ -567,6 +657,7 @@ pub fn check(password: &str) -> Check {
 
 /// Plain-English bullets explaining why a password is weak or strong: `(text, is_good)`.
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn findings(password: &str) -> Vec<(String, bool)> {
     let chars: Vec<char> = password.chars().collect();
     let n = chars.len();
@@ -591,11 +682,42 @@ pub fn findings(password: &str) -> Vec<(String, bool)> {
         good.push(format!("{n} characters"));
     }
 
+    let mut words: Vec<&str> = a
+        .selected
+        .iter()
+        .filter(|m| {
+            matches!(
+                m.kind,
+                PatternKind::WeakRoot { leet: false } | PatternKind::Word
+            )
+        })
+        .map(|m| m.token.as_str())
+        .collect();
+    words.sort_unstable();
+    words.dedup();
+    // Words outside our lists still count when separators set them apart.
+    let split_words = password
+        .split(['-', '_', ' ', '.'])
+        .filter(|s| s.len() >= 3 && s.chars().all(|c| c.is_ascii_alphabetic()))
+        .count();
+    let word_count = words.len().max(split_words);
+    let is_passphrase = word_count >= 4 && n >= 16;
+    if is_passphrase {
+        if word_count < 6 {
+            bad.push(format!("Only {word_count} words, 6 or more is better"));
+        } else {
+            good.push(format!("{word_count} words"));
+        }
+    }
+
     let mut reported_seq = false;
     let mut reported_year = false;
     for m in &a.selected {
         match m.kind {
-            PatternKind::WeakRoot { leet: false } => {
+            PatternKind::WeakRoot { leet: false } | PatternKind::Word => {
+                if is_passphrase {
+                    continue;
+                }
                 let msg = format!("Contains the common word \"{}\"", m.token);
                 if !bad.contains(&msg) {
                     bad.push(msg);
@@ -628,13 +750,6 @@ pub fn findings(password: &str) -> Vec<(String, bool)> {
         }
     }
 
-    // Passphrase check: multi-word inputs (>=20 chars with separators) shouldn't be scolded for missing symbols.
-    let word_parts = password
-        .split(['-', '_', ' ', '.'])
-        .filter(|s| s.len() >= 3 && s.chars().all(|c| c.is_ascii_alphabetic()))
-        .count();
-    let looks_like_passphrase = word_parts >= 4 && n >= 20;
-
     let mut missing = Vec::new();
     let mut has = Vec::new();
     if lower {
@@ -644,17 +759,17 @@ pub fn findings(password: &str) -> Vec<(String, bool)> {
     }
     if upper {
         has.push("uppercase");
-    } else if !looks_like_passphrase {
+    } else if !is_passphrase {
         missing.push("uppercase");
     }
     if digit {
         has.push("numbers");
-    } else if !looks_like_passphrase {
+    } else if !is_passphrase {
         missing.push("numbers");
     }
     if sym {
         has.push("symbols");
-    } else if !looks_like_passphrase {
+    } else if !is_passphrase {
         missing.push("symbols");
     }
 
@@ -800,5 +915,55 @@ mod tests {
     fn passphrase_not_scolded_for_missing_symbols() {
         let f = findings("amber-velvet-orbit-maple-quartz");
         assert!(!f.iter().any(|(t, g)| !g && t.starts_with("No ")));
+    }
+
+    #[test]
+    fn words_are_scored_as_words() {
+        for weak in [
+            "Liverpool2019!",
+            "liverpool123",
+            "charliechocolate",
+            "Amber-Maple-Horse1",
+        ] {
+            let c = check(weak);
+            assert!(
+                c.tier.level() < Tier::Unsafe.level(),
+                "{weak}: {}",
+                c.crack_time
+            );
+        }
+        let four = check("correcthorsebatterystaple").tier;
+        assert!(four.level() < Tier::Moderate.level(), "{four:?}");
+    }
+
+    /// Check must not promise more than the generator that made the password.
+    #[test]
+    fn agrees_with_generated_passphrases_and_passwords() {
+        use crate::generator::{GeneratorMode, PasswordOptions, generate};
+        let mut opts = PasswordOptions {
+            mode: GeneratorMode::Passphrase,
+            ..PasswordOptions::default()
+        };
+        // Repeated words once scored too high.
+        assert!(check("Axial-Cutie-Droop-Flung1-Brawn-Brawn").tier.level() <= Tier::Safe.level());
+        for _ in 0..500 {
+            let Ok(pw) = generate(&opts) else { continue };
+            let level = check(&pw.value).tier.level();
+            assert!(
+                (Tier::Unsafe.level()..=Tier::Safe.level()).contains(&level),
+                "{} scored {level}",
+                pw.value
+            );
+        }
+        opts.mode = GeneratorMode::Random;
+        for _ in 0..200 {
+            let Ok(pw) = generate(&opts) else { continue };
+            assert_eq!(check(&pw.value).tier, Tier::VerySafe, "{}", pw.value);
+        }
+    }
+
+    #[test]
+    fn huge_paste_is_capped() {
+        assert_eq!(check(&"ab1".repeat(100_000)).tier.level(), 0);
     }
 }

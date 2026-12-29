@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod checker;
+mod clip;
 // Shared with Relay: UI sounds synthesized in memory.
 mod generator;
 #[cfg(test)]
@@ -47,16 +48,18 @@ mod ui_gen {
 }
 
 use generator::{
-    GeneratedPassword, GeneratorMode, PasswordOptions, Separator, Strength, generate,
+    GeneratedPassword, GeneratorError, GeneratorMode, PasswordOptions, Separator, Strength,
     generate_batch,
 };
-use slint::{ComponentHandle, ModelRc, PhysicalPosition, SharedString, Timer, TimerMode, VecModel};
+use slint::{
+    ComponentHandle, Model, ModelRc, PhysicalPosition, SharedString, Timer, TimerMode, VecModel,
+};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::error::Error;
 use std::rc::Rc;
 use std::time::Duration;
-use ui_gen::{BulkRow, ChangeRow, CharCell, Fx, HistoryRow, MainWindow};
+use ui_gen::{BulkRow, ChangeRow, CharCell, CharLine, Fx, HistoryRow, MainWindow};
 
 const MAX_HISTORY: usize = 50;
 
@@ -71,7 +74,10 @@ struct HistoryItem {
     value: String,
     entropy_bits: u32,
     timestamp: String,
+    /// Shows "Copied" for a moment.
     copied: bool,
+    /// Was copied at some point, so it may be in use somewhere.
+    used: bool,
 }
 
 struct AppController {
@@ -81,10 +87,14 @@ struct AppController {
     batch: Vec<BatchItem>,
     current_timestamp: String,
     history: VecDeque<HistoryItem>,
+    /// Why the current rules cannot produce a password.
+    error: Option<GeneratorError>,
+    clip: clip::Clip,
+    save_timer: Timer,
 }
 
 impl AppController {
-    const fn new(options: PasswordOptions) -> Self {
+    fn new(options: PasswordOptions) -> Self {
         Self {
             options,
             bulk_count: 1,
@@ -92,91 +102,110 @@ impl AppController {
             batch: Vec::new(),
             current_timestamp: String::new(),
             history: VecDeque::new(),
+            error: None,
+            clip: clip::Clip::new(0),
+            save_timer: Timer::default(),
         }
     }
 
-    fn push_history(&mut self, pw: &GeneratedPassword, timestamp: String) {
-        if self.history.front().is_none_or(|h| h.value != pw.value) {
-            self.history.push_front(HistoryItem {
-                value: pw.value.clone(),
-                entropy_bits: pw.entropy_bits,
-                timestamp,
-                copied: false,
-            });
-            while self.history.len() > MAX_HISTORY {
-                self.history.pop_back();
-            }
+    /// Saves settings shortly after the last change, so dragging a slider writes once.
+    fn save_soon(&self) {
+        let options = self.options.clone();
+        self.save_timer.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(500),
+            move || {
+                storage::save(&options);
+            },
+        );
+    }
+
+    /// Records a password once. Copying one that is already listed marks it as used.
+    fn push_history(&mut self, pw: &GeneratedPassword, timestamp: String, used: bool) {
+        if let Some(known) = self.history.iter_mut().find(|h| h.value == pw.value) {
+            known.used |= used;
+            return;
+        }
+        self.history.push_front(HistoryItem {
+            value: pw.value.clone(),
+            entropy_bits: pw.entropy_bits,
+            timestamp,
+            copied: false,
+            used,
+        });
+        while self.history.len() > MAX_HISTORY {
+            // Drop passwords nobody copied first; those are the safe ones to lose.
+            let oldest_unused = self.history.iter().rposition(|h| !h.used);
+            self.history
+                .remove(oldest_unused.unwrap_or(self.history.len() - 1));
         }
     }
 
-    fn regenerate(
-        &mut self,
-        record_previous: bool,
-        timestamp: String,
-    ) -> Option<GeneratedPassword> {
-        if self.bulk_count > 1 {
-            let items = generate_batch(self.options, self.bulk_count).ok()?;
-            let first = items.first().cloned()?;
-            self.batch = items
-                .into_iter()
-                .map(|pw| BatchItem { pw, copied: false })
-                .collect();
-            self.current = Some(first.clone());
-            self.current_timestamp = timestamp;
-            return Some(first);
-        }
-
-        let next = generate(self.options).ok()?;
-        if record_previous && let Some(prev) = self.current.take() {
-            let prev_ts = if self.current_timestamp.is_empty() {
-                timestamp.clone()
-            } else {
-                self.current_timestamp.clone()
-            };
-            self.push_history(&prev, prev_ts);
+    fn regenerate(&mut self, record_previous: bool, timestamp: String) {
+        if record_previous
+            && self.bulk_count == 1
+            && let Some(prev) = self.current.take()
+        {
+            let made_at = self.current_timestamp.clone();
+            self.push_history(&prev, made_at, false);
         }
         self.batch.clear();
-        self.current = Some(next.clone());
+        match generate_batch(&self.options, self.bulk_count) {
+            Ok(items) => {
+                self.current = items.first().cloned();
+                if self.bulk_count > 1 {
+                    self.batch = items
+                        .into_iter()
+                        .map(|pw| BatchItem { pw, copied: false })
+                        .collect();
+                }
+                self.error = None;
+            }
+            Err(e) => {
+                self.current = None;
+                self.error = Some(e);
+            }
+        }
         self.current_timestamp = timestamp;
-        Some(next)
     }
 
-    fn toggle_option(&mut self, key: &str) -> bool {
-        let active_charsets = usize::from(self.options.lowercase)
-            + usize::from(self.options.uppercase)
-            + usize::from(self.options.digits)
-            + usize::from(self.options.symbols);
-
-        match key {
-            "lowercase" => {
-                if self.options.lowercase && active_charsets <= 1 {
-                    return false;
-                }
-                self.options.lowercase = !self.options.lowercase;
-            }
-            "uppercase" => {
-                if self.options.uppercase && active_charsets <= 1 {
-                    return false;
-                }
-                self.options.uppercase = !self.options.uppercase;
-            }
-            "digits" => {
-                if self.options.digits && active_charsets <= 1 {
-                    return false;
-                }
-                self.options.digits = !self.options.digits;
-            }
-            "symbols" => {
-                if self.options.symbols && active_charsets <= 1 {
-                    return false;
-                }
-                self.options.symbols = !self.options.symbols;
-            }
-            "excludeAmbiguous" => {
-                self.options.exclude_ambiguous = !self.options.exclude_ambiguous;
-            }
-            _ => return false,
+    /// Copies the current password, or the whole batch, and records it in History.
+    fn copy_current(&mut self) -> bool {
+        let items: Vec<GeneratedPassword> = if self.batch.is_empty() {
+            self.current.iter().cloned().collect()
+        } else {
+            self.batch.iter().map(|b| b.pw.clone()).collect()
+        };
+        let values: Vec<&str> = items.iter().map(|p| p.value.as_str()).collect();
+        if !self.clip.copy(&values.join("\r\n")) {
+            return false;
         }
+        for pw in items.iter().rev() {
+            self.push_history(pw, self.current_timestamp.clone(), true);
+        }
+        true
+    }
+
+    /// Flips a Random option. The last character set stays on.
+    fn toggle_option(&mut self, key: &str) -> bool {
+        let o = &mut self.options;
+        let sets_on = [o.lowercase, o.uppercase, o.digits, o.symbols]
+            .into_iter()
+            .filter(|&on| on)
+            .count();
+        let (field, is_set) = match key {
+            "lowercase" => (&mut o.lowercase, true),
+            "uppercase" => (&mut o.uppercase, true),
+            "digits" => (&mut o.digits, true),
+            "symbols" => (&mut o.symbols, true),
+            "excludeAmbiguous" => (&mut o.exclude_ambiguous, false),
+            "startWithLetter" => (&mut o.start_with_letter, false),
+            _ => return false,
+        };
+        if is_set && *field && sets_on <= 1 {
+            return false;
+        }
+        *field = !*field;
         true
     }
 
@@ -247,24 +276,55 @@ const fn strength_label(strength: Strength) -> &'static str {
     }
 }
 
-fn build_char_cells(value: &str) -> ModelRc<CharCell> {
+/// Splits a password into colored rows of at most 32 characters.
+fn build_char_lines(value: &str) -> ModelRc<CharLine> {
     let cells: Vec<CharCell> = value
         .chars()
-        .map(|c| {
-            let kind = if c.is_ascii_digit() {
+        .map(|c| CharCell {
+            ch: c.to_string().into(),
+            kind: if c.is_ascii_digit() {
                 1
             } else if c.is_ascii_alphabetic() {
                 0
             } else {
                 2
-            };
-            CharCell {
-                ch: SharedString::from(c.to_string()),
-                kind,
-            }
+            },
         })
         .collect();
-    ModelRc::new(VecModel::from(cells))
+    let lines: Vec<CharLine> = cells
+        .chunks(32)
+        .map(|row| CharLine {
+            cells: ModelRc::new(VecModel::from(row.to_vec())),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(lines))
+}
+
+/// Largest size at which the password fits the well.
+const fn password_font_size(chars: usize) -> f32 {
+    match chars {
+        0..=20 => 26.0,
+        21..=26 => 22.0,
+        27..=64 => 20.0,
+        _ => 16.0,
+    }
+}
+
+/// Updates rows in place when the count is unchanged. Replacing the model would destroy the
+/// focused row, and keyboard shortcuts with it.
+fn update_rows<T: Clone + PartialEq + 'static>(
+    model: &ModelRc<T>,
+    rows: Vec<T>,
+) -> Option<ModelRc<T>> {
+    if model.row_count() != rows.len() {
+        return Some(ModelRc::new(VecModel::from(rows)));
+    }
+    for (i, row) in rows.into_iter().enumerate() {
+        if model.row_data(i).as_ref() != Some(&row) {
+            model.set_row_data(i, row);
+        }
+    }
+    None
 }
 
 fn sync_history_ui(ui: &MainWindow, ctrl: &AppController) {
@@ -276,10 +336,13 @@ fn sync_history_ui(ui: &MainWindow, ctrl: &AppController) {
             entropy_label: SharedString::from(format!("{} bits", h.entropy_bits)),
             timestamp: SharedString::from(h.timestamp.as_str()),
             copied: h.copied,
+            used: h.used,
         })
         .collect();
     ui.set_history_count(i32::try_from(rows.len()).unwrap_or(0));
-    ui.set_history_items(ModelRc::new(VecModel::from(rows)));
+    if let Some(model) = update_rows(&ui.get_history_items(), rows) {
+        ui.set_history_items(model);
+    }
 }
 
 fn sync_bulk_ui(ui: &MainWindow, ctrl: &AppController) {
@@ -293,11 +356,13 @@ fn sync_bulk_ui(ui: &MainWindow, ctrl: &AppController) {
             copied: item.copied,
         })
         .collect();
-    ui.set_bulk_items(ModelRc::new(VecModel::from(rows)));
+    if let Some(model) = update_rows(&ui.get_bulk_items(), rows) {
+        ui.set_bulk_items(model);
+    }
 }
 
 fn sync_all_ui(ui: &MainWindow, ctrl: &AppController) {
-    let opts = ctrl.options;
+    let opts = &ctrl.options;
     let mode_idx = match opts.mode {
         GeneratorMode::Random => 0,
         GeneratorMode::Passphrase => 1,
@@ -317,48 +382,46 @@ fn sync_all_ui(ui: &MainWindow, ctrl: &AppController) {
     ui.set_opt_symbols(opts.symbols);
     ui.set_opt_no_ambiguous(opts.exclude_ambiguous);
 
+    ui.set_symbol_set(opts.symbol_set.as_str().into());
+    ui.set_never_use(opts.never_use.as_str().into());
+    ui.set_min_digits(i32::try_from(opts.min_digits).unwrap_or(1));
+    ui.set_min_symbols(i32::try_from(opts.min_symbols).unwrap_or(1));
+    ui.set_opt_start_letter(opts.start_with_letter);
+    ui.set_preset(opts.matching_preset());
+    let default_rules = PasswordOptions::default();
+    ui.set_rules_custom(
+        opts.symbol_set != default_rules.symbol_set
+            || opts.never_use != default_rules.never_use
+            || opts.min_digits != default_rules.min_digits
+            || opts.min_symbols != default_rules.min_symbols
+            || opts.start_with_letter,
+    );
+
+    ui.set_password_error(ctrl.error.map_or_default(|e| e.to_string()).into());
     if let Some(pw) = &ctrl.current {
-        ui.set_password_text(SharedString::from(pw.value.as_str()));
-        let colored = match opts.mode {
-            GeneratorMode::Random => pw.value.len() <= 28,
-            GeneratorMode::Passphrase => false,
-            GeneratorMode::Pin => true,
-        };
-        ui.set_use_colored_chars(colored);
-        if colored {
-            ui.set_password_chars(build_char_cells(&pw.value));
-        }
+        ui.set_password_text(pw.value.as_str().into());
+        ui.set_password_lines(build_char_lines(&pw.value));
+        ui.set_password_size(password_font_size(pw.value.len()));
         ui.set_strength_level(strength_level(pw.strength));
-        let unit = match opts.mode {
-            GeneratorMode::Random => format!("{} chars", pw.value.len()),
-            GeneratorMode::Passphrase => format!("{} words", opts.passphrase.word_count),
-            GeneratorMode::Pin => format!("{} digits", pw.value.len()),
-        };
-        let sub = if ctrl.bulk_count > 1 {
+        ui.set_strength_text(strength_label(pw.strength).into());
+        ui.set_entropy_sub(if opts.mode == GeneratorMode::Pin {
             format!(
-                "{} bits · {} · {} × {unit}",
-                pw.entropy_bits,
-                strength_label(pw.strength),
-                ctrl.bulk_count
+                "{} bits. Only for devices that lock after wrong tries",
+                pw.entropy_bits
             )
+            .into()
         } else {
-            format!(
-                "{} bits · {} · {unit}",
-                pw.entropy_bits,
-                strength_label(pw.strength)
-            )
-        };
-        ui.set_entropy_sub(SharedString::from(sub));
+            format!("{} bits", pw.entropy_bits).into()
+        });
+    } else {
+        ui.set_password_text(SharedString::default());
+        ui.set_strength_level(0);
+        ui.set_strength_text(SharedString::default());
+        ui.set_entropy_sub(SharedString::default());
     }
 
     sync_bulk_ui(ui, ctrl);
     sync_history_ui(ui, ctrl);
-}
-
-fn copy_to_clipboard(text: &str) -> bool {
-    arboard::Clipboard::new()
-        .and_then(|mut cb| cb.set_text(text.to_owned()))
-        .is_ok()
 }
 
 fn wire_titlebar_callbacks(ui: &MainWindow) {
@@ -400,133 +463,162 @@ fn wire_titlebar_callbacks(ui: &MainWindow) {
     });
 }
 
-#[allow(clippy::too_many_lines)]
-fn wire_generator_callbacks(
-    ui: &MainWindow,
-    ctrl: &Rc<RefCell<AppController>>,
-    copy_reset_timer: &Rc<Timer>,
+type Shared = Rc<RefCell<AppController>>;
+
+/// Runs a settings change; if it changed something, saves, regenerates and refreshes the UI.
+fn edit_options(
+    ui: &slint::Weak<MainWindow>,
+    ctrl: &Shared,
+    sound: bool,
+    edit: impl FnOnce(&mut AppController) -> bool,
 ) {
-    let uw = ui.as_weak();
-    let c = Rc::clone(ctrl);
-    ui.on_set_mode(move |m| {
-        let mode = match m {
+    let mut state = ctrl.borrow_mut();
+    if !edit(&mut state) {
+        return;
+    }
+    state.save_soon();
+    if sound {
+        sfx::play(sfx::Sound::Tap);
+    }
+    state.regenerate(false, format_timestamp());
+    if let Some(u) = ui.upgrade() {
+        u.set_copied_main(false);
+        sync_all_ui(&u, &state);
+    }
+}
+
+fn replace<T: PartialEq>(slot: &mut T, value: T) -> bool {
+    let changed = *slot != value;
+    *slot = value;
+    changed
+}
+
+fn to_usize(v: i32) -> usize {
+    usize::try_from(v).unwrap_or(0)
+}
+
+fn wire_option_callbacks(ui: &MainWindow, ctrl: &Shared) {
+    macro_rules! wire {
+        ($on:ident, $sound:expr, |$state:ident, $value:ident| $edit:expr) => {
+            let (uw, c) = (ui.as_weak(), Rc::clone(ctrl));
+            ui.$on(move |$value| edit_options(&uw, &c, $sound, |$state| $edit));
+        };
+    }
+    wire!(on_set_mode, true, |s, m| replace(
+        &mut s.options.mode,
+        match m {
             1 => GeneratorMode::Passphrase,
             2 => GeneratorMode::Pin,
             _ => GeneratorMode::Random,
+        }
+    ));
+    wire!(on_set_bulk_count, true, |s, n| replace(
+        &mut s.bulk_count,
+        to_usize(n).clamp(1, 25)
+    ));
+    wire!(on_set_length_preset, true, |s, v| replace(
+        &mut s.options.length,
+        to_usize(v)
+    ));
+    wire!(on_set_length_slide, false, |s, v| replace(
+        &mut s.options.length,
+        to_usize(v)
+    ));
+    wire!(on_set_word_count_preset, true, |s, v| replace(
+        &mut s.options.passphrase.word_count,
+        to_usize(v)
+    ));
+    wire!(on_set_word_count_slide, false, |s, v| replace(
+        &mut s.options.passphrase.word_count,
+        to_usize(v)
+    ));
+    wire!(on_set_pp_sep, true, |s, v| replace(
+        &mut s.options.passphrase.separator,
+        Separator::from_index(v)
+    ));
+    wire!(on_toggle_pp_option, true, |s, key| {
+        let pp = &mut s.options.passphrase;
+        let field = if key == "capitalize" {
+            &mut pp.capitalize
+        } else {
+            &mut pp.add_number
         };
-        let mut state = c.borrow_mut();
-        if state.options.mode == mode {
-            return;
-        }
-        state.options.mode = mode;
-        storage::save(state.options);
-        sfx::play(sfx::Sound::Tap);
-        let _ = state.regenerate(false, format_timestamp());
-        if let Some(u) = uw.upgrade() {
-            u.set_copied_main(false);
-            sync_all_ui(&u, &state);
-        }
+        *field = !*field;
+        true
     });
-
-    let uw = ui.as_weak();
-    let c = Rc::clone(ctrl);
-    ui.on_set_bulk_count(move |n| {
-        let count = match n {
-            5 | 10 | 25 => usize::try_from(n).unwrap_or(1),
-            _ => 1,
-        };
-        let mut state = c.borrow_mut();
-        if state.bulk_count == count {
-            return;
-        }
-        state.bulk_count = count;
-        sfx::play(sfx::Sound::Tap);
-        let _ = state.regenerate(false, format_timestamp());
-        if let Some(u) = uw.upgrade() {
-            u.set_copied_main(false);
-            sync_all_ui(&u, &state);
-        }
+    wire!(on_set_pin_preset, true, |s, v| replace(
+        &mut s.options.pin_length,
+        to_usize(v)
+    ));
+    wire!(on_set_pin_slide, false, |s, v| replace(
+        &mut s.options.pin_length,
+        to_usize(v)
+    ));
+    wire!(on_toggle_option, true, |s, key| s.toggle_option(&key));
+    wire!(on_set_min_digits, true, |s, v| replace(
+        &mut s.options.min_digits,
+        to_usize(v).min(generator::MAX_MINIMUM)
+    ));
+    wire!(on_set_min_symbols, true, |s, v| replace(
+        &mut s.options.min_symbols,
+        to_usize(v).min(generator::MAX_MINIMUM)
+    ));
+    wire!(on_set_preset, true, |s, v| {
+        s.options.apply_preset(v);
+        true
     });
+    // Always refresh after typing, so characters that do not count disappear from the field.
+    wire!(on_edit_symbol_set, false, |s, text| {
+        s.options.symbol_set = generator::clean_symbols(&text);
+        true
+    });
+    wire!(on_edit_never_use, false, |s, text| {
+        s.options.never_use = generator::clean_never_use(&text);
+        true
+    });
+}
 
+fn wire_generator_callbacks(ui: &MainWindow, ctrl: &Shared) {
     let uw = ui.as_weak();
     let c = Rc::clone(ctrl);
     ui.on_copy_bulk_row(move |idx| {
-        let Ok(index) = usize::try_from(idx) else {
-            return;
-        };
         let mut state = c.borrow_mut();
+        let index = to_usize(idx);
         let Some(pw) = state.batch.get(index).map(|b| b.pw.clone()) else {
             return;
         };
-        if copy_to_clipboard(&pw.value) {
+        if state.clip.copy(&pw.value) {
             sfx::play(sfx::Sound::Success);
-            if let Some(item) = state.batch.get_mut(index) {
-                item.copied = true;
-            }
-            state.push_history(&pw, format_timestamp());
+            state.batch[index].copied = true;
+            state.push_history(&pw, format_timestamp(), true);
             if let Some(u) = uw.upgrade() {
                 u.set_copied_main(false);
                 sync_bulk_ui(&u, &state);
                 sync_history_ui(&u, &state);
+                sync_clip_ui(&u, &mut state);
             }
         }
     });
 
     let uw = ui.as_weak();
     let c = Rc::clone(ctrl);
-    let flash = Rc::new(Timer::default());
+    let flash = Timer::default();
     ui.on_regenerate(move || {
         let mut state = c.borrow_mut();
-        let _ = state.regenerate(true, format_timestamp());
-        if let Some(u) = uw.upgrade() {
-            u.set_copied_main(false);
-            sync_all_ui(&u, &state);
-            sfx::play(sfx::Sound::Tap);
-            if u.global::<Fx>().get_on() {
-                u.set_gen_flash(true);
-                let uw2 = uw.clone();
-                flash.start(
-                    TimerMode::SingleShot,
-                    Duration::from_millis(220),
-                    move || {
-                        if let Some(u) = uw2.upgrade() {
-                            u.set_gen_flash(false);
-                        }
-                    },
-                );
-            }
-        }
-    });
-
-    let uw = ui.as_weak();
-    let c = Rc::clone(ctrl);
-    let timer = Rc::clone(copy_reset_timer);
-    ui.on_copy_current(move || {
-        let text = {
-            let state = c.borrow();
-            if state.bulk_count > 1 && !state.batch.is_empty() {
-                state
-                    .batch
-                    .iter()
-                    .map(|b| b.pw.value.as_str())
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            } else {
-                state.current.as_ref().map_or_default(|p| p.value.clone())
-            }
-        };
-        if !text.is_empty() && copy_to_clipboard(&text) {
-            if let Some(u) = uw.upgrade() {
-                u.set_copied_main(true);
-            }
-            sfx::play(sfx::Sound::Success);
+        state.regenerate(true, format_timestamp());
+        sfx::play(sfx::Sound::Tap);
+        let Some(u) = uw.upgrade() else { return };
+        u.set_copied_main(false);
+        sync_all_ui(&u, &state);
+        if u.global::<Fx>().get_on() {
+            u.set_gen_flash(true);
             let uw2 = uw.clone();
-            timer.start(
+            flash.start(
                 TimerMode::SingleShot,
-                Duration::from_millis(1400),
+                Duration::from_millis(220),
                 move || {
                     if let Some(u) = uw2.upgrade() {
-                        u.set_copied_main(false);
+                        u.set_gen_flash(false);
                     }
                 },
             );
@@ -535,162 +627,62 @@ fn wire_generator_callbacks(
 
     let uw = ui.as_weak();
     let c = Rc::clone(ctrl);
-    ui.on_set_word_count_preset(move |w| {
-        let nw = usize::try_from(w).unwrap_or(5);
+    let reset = Timer::default();
+    ui.on_copy_current(move || {
         let mut state = c.borrow_mut();
-        if state.options.passphrase.word_count == nw {
+        if !state.copy_current() {
             return;
         }
-        state.options.passphrase.word_count = nw;
-        storage::save(state.options);
-        sfx::play(sfx::Sound::Tap);
-        let _ = state.regenerate(false, format_timestamp());
-        if let Some(u) = uw.upgrade() {
-            sync_all_ui(&u, &state);
-        }
-    });
-
-    let uw = ui.as_weak();
-    let c = Rc::clone(ctrl);
-    ui.on_set_word_count_slide(move |w| {
-        let nw = usize::try_from(w).unwrap_or(5);
-        let mut state = c.borrow_mut();
-        if state.options.passphrase.word_count == nw {
-            return;
-        }
-        state.options.passphrase.word_count = nw;
-        storage::save(state.options);
-        let _ = state.regenerate(false, format_timestamp());
-        if let Some(u) = uw.upgrade() {
-            sync_all_ui(&u, &state);
-        }
-    });
-
-    let uw = ui.as_weak();
-    let c = Rc::clone(ctrl);
-    ui.on_set_pp_sep(move |idx| {
-        let sep = Separator::from_index(idx);
-        let mut state = c.borrow_mut();
-        if state.options.passphrase.separator == sep {
-            return;
-        }
-        state.options.passphrase.separator = sep;
-        storage::save(state.options);
-        sfx::play(sfx::Sound::Tap);
-        let _ = state.regenerate(false, format_timestamp());
-        if let Some(u) = uw.upgrade() {
-            sync_all_ui(&u, &state);
-        }
-    });
-
-    let uw = ui.as_weak();
-    let c = Rc::clone(ctrl);
-    ui.on_toggle_pp_option(move |opt| {
-        let mut state = c.borrow_mut();
-        match opt.as_str() {
-            "capitalize" => {
-                state.options.passphrase.capitalize = !state.options.passphrase.capitalize;
-            }
-            "number" => {
-                state.options.passphrase.add_number = !state.options.passphrase.add_number;
-            }
-            _ => return,
-        }
-        storage::save(state.options);
-        sfx::play(sfx::Sound::Tap);
-        let _ = state.regenerate(false, format_timestamp());
-        if let Some(u) = uw.upgrade() {
-            sync_all_ui(&u, &state);
-        }
-    });
-
-    let uw = ui.as_weak();
-    let c = Rc::clone(ctrl);
-    ui.on_set_pin_preset(move |d| {
-        let nd = usize::try_from(d).unwrap_or(6);
-        let mut state = c.borrow_mut();
-        if state.options.pin_length == nd {
-            return;
-        }
-        state.options.pin_length = nd;
-        storage::save(state.options);
-        sfx::play(sfx::Sound::Tap);
-        let _ = state.regenerate(false, format_timestamp());
-        if let Some(u) = uw.upgrade() {
-            sync_all_ui(&u, &state);
-        }
-    });
-
-    let uw = ui.as_weak();
-    let c = Rc::clone(ctrl);
-    ui.on_set_pin_slide(move |d| {
-        let nd = usize::try_from(d).unwrap_or(6);
-        let mut state = c.borrow_mut();
-        if state.options.pin_length == nd {
-            return;
-        }
-        state.options.pin_length = nd;
-        storage::save(state.options);
-        let _ = state.regenerate(false, format_timestamp());
-        if let Some(u) = uw.upgrade() {
-            sync_all_ui(&u, &state);
-        }
-    });
-
-    let uw = ui.as_weak();
-    let c = Rc::clone(ctrl);
-    ui.on_set_length_preset(move |len| {
-        let mut state = c.borrow_mut();
-        let new_len = usize::try_from(len).unwrap_or(16);
-        if state.options.length == new_len {
-            return;
-        }
-        state.options.length = new_len;
-        storage::save(state.options);
-        sfx::play(sfx::Sound::Tap);
-        let _ = state.regenerate(true, format_timestamp());
-        if let Some(u) = uw.upgrade() {
-            sync_all_ui(&u, &state);
-        }
-    });
-
-    let uw = ui.as_weak();
-    let c = Rc::clone(ctrl);
-    ui.on_set_length_slide(move |len| {
-        let mut state = c.borrow_mut();
-        let new_len = usize::try_from(len).unwrap_or(16);
-        if state.options.length == new_len {
-            return;
-        }
-        state.options.length = new_len;
-        storage::save(state.options);
-        let _ = state.regenerate(false, format_timestamp());
-        if let Some(u) = uw.upgrade() {
-            sync_all_ui(&u, &state);
-        }
-    });
-
-    let uw = ui.as_weak();
-    let c = Rc::clone(ctrl);
-    ui.on_toggle_option(move |opt| {
-        let mut state = c.borrow_mut();
-        if !state.toggle_option(opt.as_str()) {
-            return;
-        }
-        storage::save(state.options);
-        sfx::play(sfx::Sound::Tap);
-        let _ = state.regenerate(true, format_timestamp());
-        if let Some(u) = uw.upgrade() {
-            sync_all_ui(&u, &state);
-        }
+        sfx::play(sfx::Sound::Success);
+        let Some(u) = uw.upgrade() else { return };
+        u.set_copied_main(true);
+        sync_history_ui(&u, &state);
+        sync_clip_ui(&u, &mut state);
+        let uw2 = uw.clone();
+        reset.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(1400),
+            move || {
+                if let Some(u) = uw2.upgrade() {
+                    u.set_copied_main(false);
+                }
+            },
+        );
     });
 }
 
-fn wire_history_callbacks(
-    ui: &MainWindow,
-    ctrl: &Rc<RefCell<AppController>>,
-    hist_reset_timer: &Rc<Timer>,
-) {
+fn sync_clip_ui(ui: &MainWindow, state: &mut AppController) {
+    let left = state.clip.tick();
+    ui.set_clip_left(i32::try_from(left).unwrap_or(0));
+    ui.set_clip_total(i32::try_from(state.clip.clear_after).unwrap_or(0));
+}
+
+/// Counts down to the clipboard clear and handles "Clear now".
+fn wire_clipboard(ui: &MainWindow, ctrl: &Shared) -> Timer {
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    ui.on_clear_clipboard(move || {
+        let mut state = c.borrow_mut();
+        state.clip.clear_now();
+        sfx::play(sfx::Sound::Tap);
+        if let Some(u) = uw.upgrade() {
+            sync_clip_ui(&u, &mut state);
+        }
+    });
+    let uw = ui.as_weak();
+    let c = Rc::clone(ctrl);
+    let timer = Timer::default();
+    timer.start(TimerMode::Repeated, Duration::from_millis(500), move || {
+        if let Some(u) = uw.upgrade()
+            && u.get_clip_left() > 0
+        {
+            sync_clip_ui(&u, &mut c.borrow_mut());
+        }
+    });
+    timer
+}
+
+fn wire_history_callbacks(ui: &MainWindow, ctrl: &Shared, hist_reset_timer: &Rc<Timer>) {
     let uw = ui.as_weak();
     let c = Rc::clone(ctrl);
     let timer = Rc::clone(hist_reset_timer);
@@ -702,16 +694,18 @@ fn wire_history_callbacks(
         let Some(val) = state.history.get(index).map(|h| h.value.clone()) else {
             return;
         };
-        if copy_to_clipboard(&val) {
+        if state.clip.copy(&val) {
             sfx::play(sfx::Sound::Success);
             for item in &mut state.history {
                 item.copied = false;
             }
             if let Some(item) = state.history.get_mut(index) {
                 item.copied = true;
+                item.used = true;
             }
             if let Some(u) = uw.upgrade() {
                 sync_history_ui(&u, &state);
+                sync_clip_ui(&u, &mut state);
             }
             drop(state);
 
@@ -745,32 +739,36 @@ fn wire_history_callbacks(
     });
 }
 
-/// Applies and persists the Effects and Sounds switches.
-fn wire_prefs(ui: &MainWindow) {
+/// Applies the saved preferences and persists every change to them.
+fn wire_prefs(ui: &MainWindow, ctrl: &Shared) {
     let prefs = storage::load_prefs();
     ui.global::<Fx>().set_on(prefs.effects);
     ui.set_sounds_on(prefs.sounds);
+    ui.set_pinned(prefs.always_on_top);
+    ui.set_capture_hidden(prefs.hide_from_capture);
+    ui.set_clip_secs(i32::try_from(prefs.clipboard_secs).unwrap_or(30));
     sfx::set_enabled(prefs.sounds);
+    ctrl.borrow_mut().clip.set_clear_after(prefs.clipboard_secs);
+
     let weak = ui.as_weak();
-    ui.on_set_effects(move |on| {
+    let c = Rc::clone(ctrl);
+    ui.on_prefs_changed(move || {
         let Some(ui) = weak.upgrade() else { return };
-        ui.global::<Fx>().set_on(on);
-        storage::save_prefs(storage::Prefs {
-            effects: on,
-            sounds: ui.get_sounds_on(),
-        });
-        sfx::play(sfx::Sound::Tap);
-    });
-    let weak = ui.as_weak();
-    ui.on_set_sounds(move |on| {
-        let Some(ui) = weak.upgrade() else { return };
-        ui.set_sounds_on(on);
-        sfx::set_enabled(on);
-        storage::save_prefs(storage::Prefs {
+        let prefs = storage::Prefs {
             effects: ui.global::<Fx>().get_on(),
-            sounds: on,
-        });
+            sounds: ui.get_sounds_on(),
+            always_on_top: ui.get_pinned(),
+            hide_from_capture: ui.get_capture_hidden(),
+            clipboard_secs: u32::try_from(ui.get_clip_secs()).unwrap_or(30),
+        };
+        sfx::set_enabled(prefs.sounds);
         sfx::play(sfx::Sound::Tap);
+        #[cfg(windows)]
+        win_app::set_hidden_from_capture(prefs.hide_from_capture);
+        let mut state = c.borrow_mut();
+        state.clip.set_clear_after(prefs.clipboard_secs);
+        sync_clip_ui(&ui, &mut state);
+        storage::save_prefs(prefs);
     });
 }
 
@@ -964,26 +962,33 @@ fn main() -> Result<(), Box<dyn Error>> {
     let ctrl = Rc::new(RefCell::new(AppController::new(storage::load())));
     {
         let mut c = ctrl.borrow_mut();
-        let _ = c.regenerate(false, "Just now".to_owned());
+        c.regenerate(false, format_timestamp());
         sync_all_ui(&ui, &c);
     }
 
-    let copy_reset_timer = Rc::new(Timer::default());
     let hist_reset_timer = Rc::new(Timer::default());
     wire_titlebar_callbacks(&ui);
-    wire_generator_callbacks(&ui, &ctrl, &copy_reset_timer);
+    wire_option_callbacks(&ui, &ctrl);
+    wire_generator_callbacks(&ui, &ctrl);
+    let _clip_timer = wire_clipboard(&ui, &ctrl);
     wire_history_callbacks(&ui, &ctrl, &hist_reset_timer);
     wire_checker(&ui);
-    wire_prefs(&ui);
+    wire_prefs(&ui, &ctrl);
     #[cfg(windows)]
     let _update_timer = wire_updates(&ui);
 
     #[cfg(windows)]
     let chrome_timer = {
         let t = Timer::default();
-        t.start(TimerMode::SingleShot, Duration::from_millis(40), || {
-            win_app::apply_rounded_corners_to_own_windows();
-        });
+        let hidden = ui.get_capture_hidden();
+        t.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(40),
+            move || {
+                win_app::apply_rounded_corners_to_own_windows();
+                win_app::set_hidden_from_capture(hidden);
+            },
+        );
         t
     };
     #[cfg(windows)]
@@ -1008,7 +1013,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         });
     }
 
-    ui.run()?;
+    let result = ui.run();
+    let mut state = ctrl.borrow_mut();
+    state.clip.clear_now();
+    storage::save(&state.options);
+    result?;
     Ok(())
 }
 
@@ -1016,30 +1025,60 @@ fn main() -> Result<(), Box<dyn Error>> {
 mod tests {
     use super::*;
 
+    fn value(ctrl: &AppController) -> String {
+        ctrl.current.as_ref().map_or_default(|p| p.value.clone())
+    }
+
     #[test]
     fn controller_records_history_and_clears() {
         let mut ctrl = AppController::new(PasswordOptions::default());
-        let first = ctrl.regenerate(false, "00:00:01".to_owned());
-        assert!(first.is_some());
+        ctrl.regenerate(false, "00:00:01".to_owned());
+        let first = value(&ctrl);
         assert!(ctrl.history.is_empty());
 
-        let second = ctrl.regenerate(true, "00:00:02".to_owned());
-        assert!(second.is_some());
+        ctrl.regenerate(true, "00:00:02".to_owned());
+        assert_ne!(value(&ctrl), first);
         assert_eq!(ctrl.history.len(), 1);
-        assert_eq!(
-            ctrl.history.front().map(|h| h.value.as_str()),
-            first.as_ref().map(|p| p.value.as_str())
-        );
+        assert_eq!(ctrl.history[0].value, first);
+        assert_eq!(ctrl.history[0].timestamp, "00:00:01");
 
         ctrl.clear_history();
         assert!(ctrl.history.is_empty());
     }
 
     #[test]
+    fn copied_passwords_outlive_unused_ones() {
+        let mut ctrl = AppController::new(PasswordOptions::default());
+        ctrl.regenerate(false, String::new());
+        let used = value(&ctrl);
+        if let Some(pw) = ctrl.current.clone() {
+            ctrl.push_history(&pw, String::new(), true);
+        }
+        for _ in 0..MAX_HISTORY * 2 {
+            ctrl.regenerate(true, String::new());
+        }
+        assert_eq!(ctrl.history.len(), MAX_HISTORY);
+        assert_eq!(ctrl.history.iter().filter(|h| h.value == used).count(), 1);
+    }
+
+    #[test]
+    fn impossible_rules_clear_the_old_password() {
+        let mut ctrl = AppController::new(PasswordOptions::default());
+        ctrl.regenerate(false, String::new());
+        ctrl.options.symbol_set.clear();
+        ctrl.regenerate(false, String::new());
+        assert!(ctrl.current.is_none() && ctrl.error.is_some());
+        ctrl.options.symbols = false;
+        ctrl.regenerate(false, String::new());
+        assert!(ctrl.current.is_some() && ctrl.error.is_none());
+    }
+
+    #[test]
     fn controller_prevents_disabling_last_charset() {
         let mut ctrl = AppController::new(PasswordOptions::default());
-        assert!(ctrl.toggle_option("digits"));
-        assert!(!ctrl.options.digits);
+        for key in ["digits", "uppercase", "symbols"] {
+            assert!(ctrl.toggle_option(key));
+        }
         assert!(!ctrl.toggle_option("lowercase"));
         assert!(ctrl.options.lowercase);
     }

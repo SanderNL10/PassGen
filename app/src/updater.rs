@@ -92,21 +92,82 @@ pub fn current_version_changelog() -> ChangelogNotes {
         version: format!("v{CURRENT_VERSION}"),
         simple: vec![
             entry(
-                ChangeKind::Fixed,
-                "Instant clean window close",
-                "Closing PassGen now closes the window and exits the process immediately with no empty frame delay",
+                ChangeKind::New,
+                "Private clipboard",
+                "Copied passwords stay out of Windows clipboard history and cloud sync, and are cleared after 30 seconds. Change the time in Settings",
+            ),
+            entry(
+                ChangeKind::New,
+                "Rules for picky sites",
+                "Choose which symbols to use, characters to avoid, minimum numbers and symbols, and whether to start with a letter",
+            ),
+            entry(
+                ChangeKind::New,
+                "Starting points",
+                "Set up a password for most sites, no symbols, Wi-Fi or older sites in one click",
+            ),
+            entry(
+                ChangeKind::New,
+                "Keyboard and screen readers",
+                "Every control can be reached with Tab. F5 makes a new password, Ctrl+C copies it, Ctrl+1 to Ctrl+4 switch tabs",
+            ),
+            entry(
+                ChangeKind::New,
+                "Always on top",
+                "Keep PassGen above the window you are signing up in",
+            ),
+            entry(
+                ChangeKind::New,
+                "Hide from screen capture",
+                "Keep PassGen out of screenshots, recordings and screen sharing",
             ),
             entry(
                 ChangeKind::Improved,
-                "Smaller optimized binary",
-                "Built with full LTO and size optimization for faster startup and a smaller portable .exe",
+                "Check knows words",
+                "Words, names and passphrases are scored as whole words, so Liverpool2019! is no longer called safe",
+            ),
+            entry(
+                ChangeKind::Improved,
+                "Exact strength",
+                "Bits now count only the passwords your rules allow, rounded down",
+            ),
+            entry(
+                ChangeKind::Improved,
+                "Easier to read",
+                "Larger passwords, colors at every length, more rows in bulk and no tiny text",
+            ),
+            entry(
+                ChangeKind::Improved,
+                "Stronger defaults",
+                "New installs start with 20 characters from all four sets, or 6 words. Length goes up to 128",
+            ),
+            entry(
+                ChangeKind::Improved,
+                "PINs",
+                "Skips PINs people guess first, like 1234, 0000 and birth years",
+            ),
+            entry(
+                ChangeKind::Improved,
+                "Updates",
+                "An update without a matching SHA-256 is never installed",
+            ),
+            entry(
+                ChangeKind::Fixed,
+                "Copied passwords stay in History",
+                "Moving a slider or switching mode no longer loses a password you copied",
+            ),
+            entry(
+                ChangeKind::Fixed,
+                "Updating from any folder",
+                "Updates now work when the folder name has accents or a percent sign",
+            ),
+            entry(
+                ChangeKind::Fixed,
+                "Settings file",
+                "A crash while saving can no longer reset your settings",
             ),
         ],
-        advanced: vec![entry(
-            ChangeKind::Fixed,
-            "Immediate quit_event_loop on close",
-            "Removed 220ms inner win_reveal close delay and wired both on_window_close and on_close_requested to hide + quit_event_loop",
-        )],
+        advanced: Vec::new(),
     }
 }
 
@@ -537,6 +598,10 @@ where
     if !is_allowed_download_url(&info.download_url) {
         return Err("Blocked unexpected download URL".to_string());
     }
+    let expected = info
+        .sha256
+        .as_deref()
+        .ok_or("This release has no SHA-256, so it was not installed")?;
     let bytes =
         https_get_with_progress(&info.download_url, None, MAX_DOWNLOAD_BYTES, |dl, tot| {
             on_progress(dl, tot);
@@ -544,11 +609,8 @@ where
     if bytes.len() < 64 * 1024 || &bytes[0..2] != b"MZ" {
         return Err("Downloaded file is not a valid Windows executable".to_string());
     }
-    if let Some(expected) = info.sha256.as_deref() {
-        let actual = sha256_hex(&bytes)?;
-        if !actual.eq_ignore_ascii_case(expected) {
-            return Err("SHA-256 verification failed — update aborted".to_string());
-        }
+    if !sha256_hex(&bytes)?.eq_ignore_ascii_case(expected) {
+        return Err("The download does not match its SHA-256, so it was not installed".to_string());
     }
     let exe_path =
         std::env::current_exe().map_err(|_| "Could not locate PassGen.exe".to_string())?;
@@ -563,27 +625,37 @@ pub fn apply_staged_update_and_relaunch(staged: &Path) -> Result<(), String> {
     let exe_path =
         std::env::current_exe().map_err(|_| "Could not locate PassGen.exe".to_string())?;
     let pid = std::process::id();
-    let script_path = std::env::temp_dir().join(format!("relay_update_{pid}.cmd"));
-    let staged_str = staged.to_string_lossy();
-    let exe_str = exe_path.to_string_lossy();
+    let script_path = std::env::temp_dir().join(format!("passgen_update_{pid}.cmd"));
 
+    // Paths travel as environment variables: cmd reads scripts in the OEM code page,
+    // which breaks user names with accents, and would expand a `%` in the path.
     let script = format!(
         "@echo off\r\n\
          setlocal\r\n\
+         set tries=0\r\n\
          :wait\r\n\
          tasklist /FI \"PID eq {pid}\" 2>nul | find \"{pid}\" >nul\r\n\
          if not errorlevel 1 (\r\n\
-           ping -n 1 -w 250 127.0.0.1 >nul\r\n\
+           ping -n 2 127.0.0.1 >nul\r\n\
            goto wait\r\n\
          )\r\n\
-         move /Y \"{staged_str}\" \"{exe_str}\" >nul\r\n\
-         if exist \"{exe_str}\" start \"\" \"{exe_str}\"\r\n\
+         :swap\r\n\
+         move /Y \"%PASSGEN_STAGED%\" \"%PASSGEN_EXE%\" >nul 2>&1\r\n\
+         if not errorlevel 1 goto run\r\n\
+         set /a tries+=1\r\n\
+         if %tries% geq 10 goto run\r\n\
+         ping -n 2 127.0.0.1 >nul\r\n\
+         goto swap\r\n\
+         :run\r\n\
+         if exist \"%PASSGEN_EXE%\" start \"\" \"%PASSGEN_EXE%\"\r\n\
          del \"%~f0\" >nul 2>&1\r\n"
     );
     fs::write(&script_path, script).map_err(|e| format!("Could not write updater script: {e}"))?;
 
     std::process::Command::new("cmd.exe")
         .args(["/C", &script_path.to_string_lossy()])
+        .env("PASSGEN_STAGED", staged)
+        .env("PASSGEN_EXE", &exe_path)
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
         .map_err(|e| format!("Could not launch updater helper: {e}"))?;

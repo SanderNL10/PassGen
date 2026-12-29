@@ -4,6 +4,10 @@ export struct CharCell {
     kind: int, // 0 = letter, 1 = digit, 2 = symbol
 }
 
+export struct CharLine {
+    cells: [CharCell],
+}
+
 /// UI effects on/off (Settings). Every animation reads its duration from here.
 export global Fx {
     in-out property <bool> on: true;
@@ -22,6 +26,7 @@ export struct HistoryRow {
     entropy-label: string,
     timestamp: string,
     copied: bool,
+    used: bool, // copied at least once
 }
 
 export struct BulkRow {

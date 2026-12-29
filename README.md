@@ -2,7 +2,7 @@
   <img src="app/assets/logo.svg" width="80" height="80" alt="PassGen icon" />
   <h1>PassGen</h1>
   <p><strong>Offline password generator and strength checker for Windows 10 &amp; 11.</strong><br />
-  Single ~8.9 MB <code>PassGen.exe</code>. Zero telemetry, zero accounts, no passwords sent anywhere.</p>
+  Single ~9.5 MB <code>PassGen.exe</code>. Zero telemetry, zero accounts, no passwords sent anywhere.</p>
 
   <p>
     <a href="https://github.com/SanderNL10/PassGen/releases/latest"><img src="https://img.shields.io/badge/Download-GitHub_Releases-111111?style=flat-square&logo=github&logoColor=white" alt="Download PassGen from GitHub Releases" /></a>
@@ -20,41 +20,35 @@
   <p><sub><a href="https://github.com/SanderNL10/PassGen/raw/main/app/assets/trailer.mp4">Watch with sound (16 s, 1080p MP4)</a></sub></p>
 </div>
 
----
-
 ## Why people pick PassGen
 
 You shouldn't have to paste passwords into a random website or open a heavy password manager just to generate a strong login. PassGen is a small native Windows tool that generates unbiased passwords with Windows' OS CSPRNG and checks weak patterns locally.
 
-- **One portable file (~8.9 MB):** Opens immediately with no installer or admin prompt.
-- **No cloud, no ads, no telemetry:** Your passwords never leave your PC and are never written to disk. Only UI settings live in `%APPDATA%\Passgen\`. The only network request is the optional `SHA-256`-verified GitHub Releases update check.
-- **Auditable randomness:** Open Rust source using Windows `ProcessPrng` (`getrandom`) with rejection sampling to eliminate modulo bias.
-
----
+- One portable file of about 9.5 MB. It opens without an installer or admin prompt.
+- No cloud, ads or telemetry. PassGen never sends your passwords anywhere and never writes them to disk. Only settings live in `%APPDATA%\Passgen\`. The only network traffic is the GitHub Releases update check at startup and the update itself when you ask for it. An update without a matching SHA-256 is not installed.
+- Copied passwords are kept out of Windows clipboard history and cloud sync, and cleared after 30 seconds (15, 60 or never in Settings).
+- The Rust source is open to read. It uses Windows `ProcessPrng` (`getrandom`) and a sampler that makes every password your rules allow equally likely.
 
 ## Features
 
 | Feature | What it does |
 | :--- | :--- |
-| **3 Generator Modes** | **Random** (8–64 chars with customizable character sets), **Passphrase** (3–8 words from an embedded 1,296-word offline wordlist with custom separator, capitalize, and number options), and **PIN** (numeric codes). |
-| **Bulk Generator** | Generate `1`, `5`, `10`, or `25` passwords in one batch with per-row **Copy** and **Copy all**. |
-| **Offline Strength Checker** | Paste or type any password to see estimated brute-force crack time, safety tier, and concrete fix suggestions. Catches **leetspeak**, **keyboard walks** (`qwerty`, `asdf`), **repeated patterns**, and **years** with zero internet. |
-| **Live Entropy Readout** | Subtle color coding for letters, digits, and symbols with live bit-strength up to `392 bits`. |
-| **Local Session History** | Keeps generated passwords with entropy and timestamps in memory during your session. Wiped automatically when you close the app. |
-| **Native UI** | Fast Rust + Slint interface with keyboard copy (`Ctrl+C`), click-to-copy, and toggleable Effects and Sounds in Settings. |
-
----
+| **3 generator modes** | **Random** (8 to 128 characters), **Passphrase** (3 to 8 words from an embedded 1,296-word list, with separator, capitals and a number) and **PIN** (4 to 12 digits, skipping ones people guess first such as `1234` or birth years). |
+| **Site rules** | Choose the symbols a site accepts, characters to never use, the minimum numbers and symbols, and whether to start with a letter. Starting points for most sites, no symbols, Wi-Fi and older sites. |
+| **Bulk** | Make `1`, `5`, `10` or `25` at once. Copy one row or all of them. |
+| **Strength check** | Type or paste a password to see how long cracking could take and what to fix. It recognizes common passwords, words, names, **leetspeak**, **keyboard walks**, **repeats** and **years**, all on your PC. |
+| **History** | Passwords you copied or replaced stay in memory until you close the app, with a Hide button. Nothing is saved. |
+| **Keyboard and screen readers** | Tab reaches every control. `Ctrl+C` copies, `F5` makes a new password, `Ctrl+1` to `Ctrl+4` switch tabs. |
+| **Window options** | Always on top, hide from screen capture, effects and sounds, each with a switch in Settings. |
 
 ## How Randomness Works
 
-Every generated password goes through four stages in [`app/src/generator.rs`](app/src/generator.rs):
+The code is in [`app/src/generator.rs`](app/src/generator.rs):
 
-1. **OS entropy:** Reads 64-bit random words from Windows `ProcessPrng` via `getrandom`.
-2. **Rejection sampling:** Drops values above `u64::MAX - (u64::MAX % pool_size)` so every character in the pool has equal probability.
-3. **Class guarantee and shuffle:** Picks one character from each enabled set (lowercase, uppercase, digits, symbols), fills the rest uniformly, and runs an unbiased Fisher-Yates shuffle.
-4. **Entropy math:** Calculates exact bit strength (`length × log₂(pool_size)`), reaching `392 bits` at 64 characters with all character sets enabled.
-
----
+1. It reads 64-bit random numbers from Windows `ProcessPrng` via `getrandom`, and rejects the few that would make some characters more likely than others.
+2. It counts how many passwords satisfy your rules, such as "at least one number" or "start with a letter".
+3. It picks each character with those counts, so every allowed password is equally likely (up to the rounding of 64-bit floating point).
+4. The bits shown are the base-2 logarithm of that count, rounded down. The default 20 characters give 124 bits.
 
 ## Quick Start
 
@@ -64,16 +58,14 @@ Every generated password goes through four stages in [`app/src/generator.rs`](ap
 
 > Windows SmartScreen may warn on unsigned executables (*More info → Run anyway*). Full source code is in `app/src/` if you want to inspect it or build it yourself.
 
----
-
 ## Project Layout &amp; Building
 
 ```text
 ├── app/
-│   ├── src/          # Rust engine (generator, checker, storage, sfx, updater, wordlist.txt)
+│   ├── src/          # Rust engine (generator, checker, clipboard, storage, sfx, updater, word lists)
 │   ├── ui/           # Slint UI (generator_tab, history_tab, check_tab, settings_tab)
 │   └── assets/       # Icon and trailer media
-├── build.bat         # Runs fmt, clippy, 25 tests, and builds PassGen.exe in repo root
+├── build.bat         # Runs fmt, clippy, the tests, and builds PassGen.exe in repo root
 └── LICENSE           # Source-Available Non-Commercial License
 ```
 
@@ -82,8 +74,6 @@ Requires Windows 10/11 (`x64`) and stable [Rust](https://rustup.rs/) (MSVC toolc
 ```bat
 build.bat
 ```
-
----
 
 ## License
 

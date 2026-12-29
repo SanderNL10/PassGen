@@ -1,9 +1,12 @@
 import { ScrollView } from "std-widgets.slint";
 import { ChangeRow, Fx, Theme } from "theme.slint";
-import { ActionBtn, OptionToggle } from "widgets.slint";
+import { ActionBtn, OptionToggle, PresetBtn, Segment } from "widgets.slint";
 
 export component SettingsTab inherits ScrollView {
-    in property <bool> sounds-on;
+    in-out property <bool> sounds-on;
+    in-out property <bool> pinned;
+    in-out property <bool> capture-hidden;
+    in-out property <int> clip-secs;
     in property <string> update-status;
     in property <string> update-action-label;
     in property <bool> update-can-install;
@@ -12,8 +15,7 @@ export component SettingsTab inherits ScrollView {
     in property <string> changelog-version;
     in property <[ChangeRow]> changelog-items;
 
-    callback set-effects(bool);
-    callback set-sounds(bool);
+    callback prefs-changed();
     callback update-action();
 
     VerticalLayout {
@@ -31,17 +33,41 @@ export component SettingsTab inherits ScrollView {
             color: Theme.text-primary;
         }
 
-        HorizontalLayout {
+        VerticalLayout {
             spacing: 8px;
-            OptionToggle {
-                label: "Effects";
-                on: Fx.on;
-                clicked => { root.set-effects(!Fx.on); }
+            HorizontalLayout {
+                spacing: 8px;
+            OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "Effects"; on: Fx.on; clicked => { Fx.on = !Fx.on; root.prefs-changed(); } }
+            OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "Sounds"; on: root.sounds-on; clicked => { root.sounds-on = !root.sounds-on; root.prefs-changed(); } }
             }
-            OptionToggle {
-                label: "Sounds";
-                on: root.sounds-on;
-                clicked => { root.set-sounds(!root.sounds-on); }
+            HorizontalLayout {
+                spacing: 8px;
+            OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "Always on top"; on: root.pinned; clicked => { root.pinned = !root.pinned; root.prefs-changed(); } }
+            OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "Hide from screen capture"; on: root.capture-hidden; clicked => { root.capture-hidden = !root.capture-hidden; root.prefs-changed(); } }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text { text: "Clear copied passwords after"; font-size: 15px; font-weight: 500; color: Theme.text-primary; vertical-alignment: center; }
+            Segment {
+                PresetBtn { label: "15 s"; mono: false; active: root.clip-secs == 15; clicked => { root.clip-secs = 15; root.prefs-changed(); } }
+                PresetBtn { label: "30 s"; mono: false; active: root.clip-secs == 30; clicked => { root.clip-secs = 30; root.prefs-changed(); } }
+                PresetBtn { label: "60 s"; mono: false; active: root.clip-secs == 60; clicked => { root.clip-secs = 60; root.prefs-changed(); } }
+                PresetBtn { label: "Never"; mono: false; active: root.clip-secs == 0; clicked => { root.clip-secs = 0; root.prefs-changed(); } }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 6px;
+            Text { text: "Shortcuts"; font-size: 15px; font-weight: 500; color: Theme.text-primary; }
+            for row in [
+                { keys: "Ctrl+C", does: "Copy the password" },
+                { keys: "F5 or Ctrl+R", does: "Make a new one" },
+                { keys: "Ctrl+1 to Ctrl+4", does: "Switch tabs" },
+            ] : HorizontalLayout {
+                Text { width: 150px; text: row.keys; font-size: 14px; color: Theme.text-primary; }
+                Text { text: row.does; font-size: 14px; color: Theme.text-secondary; }
             }
         }
 
@@ -115,7 +141,7 @@ export component SettingsTab inherits ScrollView {
                         border-color: Theme.hairline;
                         vtag := Text {
                             text: root.changelog-version;
-                            font-size: 12px;
+                            font-size: 13px;
                             font-weight: 600;
                             color: Theme.text-secondary;
                         }
@@ -144,7 +170,7 @@ export component SettingsTab inherits ScrollView {
                                 }
                                 Text {
                                     text: row.label;
-                                    font-size: 12px;
+                                    font-size: 13px;
                                     font-weight: 600;
                                     color: Theme.text-secondary;
                                     vertical-alignment: center;
@@ -165,16 +191,16 @@ export component SettingsTab inherits ScrollView {
                             spacing: 1px;
                             if row.label != "" : Text {
                                 text: row.label;
-                                font-size: 13.5px;
+                                font-size: 14px;
                                 font-weight: 600;
                                 color: Theme.text-primary;
                                 wrap: word-wrap;
                             }
                             if row.detail != "" : Text {
                                 text: row.detail;
-                                font-size: 12.5px;
+                                font-size: 13px;
                                 font-weight: 400;
-                                color: Theme.text-muted;
+                                color: Theme.text-secondary;
                                 wrap: word-wrap;
                             }
                         }

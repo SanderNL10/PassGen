@@ -11,15 +11,22 @@ fn load_from(path: &Path) -> PasswordOptions {
     let Ok(raw) = fs::read_to_string(path) else {
         return PasswordOptions::default();
     };
-    serde_json::from_str(&raw).unwrap_or_default()
+    serde_json::from_str::<PasswordOptions>(&raw)
+        .unwrap_or_default()
+        .sanitized()
 }
 
-fn save_to(path: &Path, options: PasswordOptions) {
+/// Writes beside the target and renames, so a crash cannot leave half a settings file.
+fn write_json<T: serde::Serialize>(path: &Path, value: &T) {
+    let Ok(json) = serde_json::to_string_pretty(value) else {
+        return;
+    };
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    if let Ok(json) = serde_json::to_string_pretty(&options) {
-        let _ = fs::write(path, json);
+    let temp = path.with_extension("json.tmp");
+    if fs::write(&temp, json).is_ok() && fs::rename(&temp, path).is_err() {
+        let _ = fs::remove_file(&temp);
     }
 }
 
@@ -30,18 +37,23 @@ pub fn load() -> PasswordOptions {
 }
 
 /// Persist generator preferences (never passwords) to `%APPDATA%\Passgen\config.json`.
-pub fn save(options: PasswordOptions) {
+pub fn save(options: &PasswordOptions) {
     if let Some(path) = config_path() {
-        save_to(&path, options);
+        write_json(&path, options);
     }
 }
 
-/// App preferences kept apart from generator options: effects and sounds on/off.
+/// App preferences, kept apart from generator options.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct Prefs {
     pub effects: bool,
     pub sounds: bool,
+    pub always_on_top: bool,
+    pub hide_from_capture: bool,
+    /// Seconds before a copied password is cleared; 0 keeps it.
+    pub clipboard_secs: u32,
 }
 
 impl Default for Prefs {
@@ -49,6 +61,9 @@ impl Default for Prefs {
         Self {
             effects: true,
             sounds: true,
+            always_on_top: false,
+            hide_from_capture: false,
+            clipboard_secs: 30,
         }
     }
 }
@@ -66,11 +81,8 @@ pub fn load_prefs() -> Prefs {
 }
 
 pub fn save_prefs(prefs: Prefs) {
-    if let (Some(path), Ok(json)) = (prefs_path(), serde_json::to_string_pretty(&prefs)) {
-        if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        let _ = fs::write(path, json);
+    if let Some(path) = prefs_path() {
+        write_json(&path, &prefs);
     }
 }
 
@@ -90,7 +102,7 @@ mod tests {
             exclude_ambiguous: true,
             ..PasswordOptions::default()
         };
-        save_to(&path, opts);
+        write_json(&path, &opts);
         let loaded = load_from(&path);
         let _ = fs::remove_file(&path);
         assert_eq!(loaded, opts);
