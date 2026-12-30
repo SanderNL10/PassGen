@@ -16,6 +16,9 @@ mod generator;
 mod headless_tests;
 #[allow(clippy::all, clippy::pedantic, clippy::nursery, unsafe_code, warnings)]
 mod sfx;
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod single;
 mod storage;
 #[cfg(windows)]
 mod win_app;
@@ -943,6 +946,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     {
         if std::env::args().any(|arg| arg == "--uninstall") {
             win_app::unregister_windows_app();
+            return Ok(());
+        }
+        if !single::claim(single::NAME, Duration::from_secs(5)) {
             return Ok(());
         }
         win_app::set_app_user_model_id();

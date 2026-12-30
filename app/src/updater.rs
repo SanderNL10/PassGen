@@ -90,83 +90,11 @@ pub fn grouped_rows(entries: &[ChangelogEntry]) -> Vec<(i32, String, String)> {
 pub fn current_version_changelog() -> ChangelogNotes {
     ChangelogNotes {
         version: format!("v{CURRENT_VERSION}"),
-        simple: vec![
-            entry(
-                ChangeKind::New,
-                "Private clipboard",
-                "Copied passwords stay out of Windows clipboard history and cloud sync, and are cleared after 30 seconds. Change the time in Settings",
-            ),
-            entry(
-                ChangeKind::New,
-                "Rules for picky sites",
-                "Choose which symbols to use, characters to avoid, minimum numbers and symbols, and whether to start with a letter",
-            ),
-            entry(
-                ChangeKind::New,
-                "Starting points",
-                "Set up a password for most sites, no symbols, Wi-Fi or older sites in one click",
-            ),
-            entry(
-                ChangeKind::New,
-                "Keyboard and screen readers",
-                "Every control can be reached with Tab. F5 makes a new password, Ctrl+C copies it, Ctrl+1 to Ctrl+4 switch tabs",
-            ),
-            entry(
-                ChangeKind::New,
-                "Always on top",
-                "Keep PassGen above the window you are signing up in",
-            ),
-            entry(
-                ChangeKind::New,
-                "Hide from screen capture",
-                "Keep PassGen out of screenshots, recordings and screen sharing",
-            ),
-            entry(
-                ChangeKind::Improved,
-                "Check knows words",
-                "Words, names and passphrases are scored as whole words, so Liverpool2019! is no longer called safe",
-            ),
-            entry(
-                ChangeKind::Improved,
-                "Exact strength",
-                "Bits now count only the passwords your rules allow, rounded down",
-            ),
-            entry(
-                ChangeKind::Improved,
-                "Easier to read",
-                "Larger passwords, colors at every length, more rows in bulk and no tiny text",
-            ),
-            entry(
-                ChangeKind::Improved,
-                "Stronger defaults",
-                "New installs start with 20 characters from all four sets, or 6 words. Length goes up to 128",
-            ),
-            entry(
-                ChangeKind::Improved,
-                "PINs",
-                "Skips PINs people guess first, like 1234, 0000 and birth years",
-            ),
-            entry(
-                ChangeKind::Improved,
-                "Updates",
-                "An update without a matching SHA-256 is never installed",
-            ),
-            entry(
-                ChangeKind::Fixed,
-                "Copied passwords stay in History",
-                "Moving a slider or switching mode no longer loses a password you copied",
-            ),
-            entry(
-                ChangeKind::Fixed,
-                "Updating from any folder",
-                "Updates now work when the folder name has accents or a percent sign",
-            ),
-            entry(
-                ChangeKind::Fixed,
-                "Settings file",
-                "A crash while saving can no longer reset your settings",
-            ),
-        ],
+        simple: vec![entry(
+            ChangeKind::Improved,
+            "One window",
+            "Opening PassGen while it is already running brings that window to the front",
+        )],
         advanced: Vec::new(),
     }
 }
