@@ -52,8 +52,6 @@ pub struct Prefs {
     pub sounds: bool,
     pub always_on_top: bool,
     pub hide_from_capture: bool,
-    /// Seconds before a copied password is cleared; 0 keeps it.
-    pub clipboard_secs: u32,
 }
 
 impl Default for Prefs {
@@ -63,7 +61,6 @@ impl Default for Prefs {
             sounds: true,
             always_on_top: false,
             hide_from_capture: false,
-            clipboard_secs: 30,
         }
     }
 }
@@ -89,6 +86,15 @@ pub fn save_prefs(prefs: Prefs) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_prefs_with_a_clear_time_still_load() {
+        let raw = r#"{"effects":false,"sounds":false,"clipboard_secs":15}"#;
+        assert!(
+            serde_json::from_str::<Prefs>(raw).is_ok_and(|p| !p.effects && !p.sounds),
+            "saved settings from 0.6.1 must survive"
+        );
+    }
 
     #[test]
     fn roundtrip_options_file() {

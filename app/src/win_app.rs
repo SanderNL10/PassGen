@@ -19,11 +19,11 @@ use windows_sys::Win32::System::Registry::{
 };
 use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
-use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
+use windows_sys::Win32::UI::Shell::{SetCurrentProcessExplicitAppUserModelID, ShellExecuteW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowRect, GetWindowThreadProcessId, ICON_BIG, ICON_SMALL, IMAGE_ICON,
-    IsWindowVisible, LR_DEFAULTSIZE, LR_SHARED, LoadImageW, SendMessageW, SetWindowDisplayAffinity,
-    WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WM_SETICON,
+    IsWindowVisible, LR_DEFAULTSIZE, LR_SHARED, LoadImageW, SW_SHOWNORMAL, SendMessageW,
+    SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WM_SETICON,
 };
 use windows_sys::core::GUID;
 
@@ -36,6 +36,23 @@ static IID_IPERSIST_FILE: GUID = GUID::from_u128(0x0000_010B_0000_0000_C000_0000
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Opens a web page in the default browser.
+#[allow(unsafe_code)]
+pub fn open_url(url: &str) {
+    let (op, target) = (wide("open"), wide(url));
+    // SAFETY: Both strings are null-terminated and outlive the call.
+    unsafe {
+        ShellExecuteW(
+            ptr::null_mut(),
+            op.as_ptr(),
+            target.as_ptr(),
+            ptr::null(),
+            ptr::null(),
+            SW_SHOWNORMAL,
+        );
+    }
 }
 
 #[allow(unsafe_code)]

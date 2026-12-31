@@ -738,7 +738,7 @@ pub fn findings(password: &str) -> Vec<(String, bool)> {
             PatternKind::Year => {
                 if !reported_year {
                     reported_year = true;
-                    bad.push("Contains a year".into());
+                    bad.push("Contains a year. Changing it every year does not help".into());
                 }
             }
             PatternKind::SequentialRun | PatternKind::RepeatChar => {
@@ -853,7 +853,7 @@ mod tests {
         let text: Vec<&str> = f.iter().map(|(t, _)| t.as_str()).collect();
         assert!(text.contains(&"Only 11 characters, 12 or more is better"));
         assert!(text.contains(&"Contains the common word \"summer\""));
-        assert!(text.contains(&"Contains a year"));
+        assert!(text.iter().any(|t| t.starts_with("Contains a year")));
         assert!(
             f.iter()
                 .any(|(t, g)| *g && t == "Lowercase, uppercase, numbers and symbols")

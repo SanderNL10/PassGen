@@ -90,11 +90,23 @@ pub fn grouped_rows(entries: &[ChangelogEntry]) -> Vec<(i32, String, String)> {
 pub fn current_version_changelog() -> ChangelogNotes {
     ChangelogNotes {
         version: format!("v{CURRENT_VERSION}"),
-        simple: vec![entry(
-            ChangeKind::Improved,
-            "One window",
-            "Opening PassGen while it is already running brings that window to the front",
-        )],
+        simple: vec![
+            entry(
+                ChangeKind::New,
+                "Discord",
+                "Settings has a button to join for updates, help and feedback",
+            ),
+            entry(
+                ChangeKind::Improved,
+                "Copied passwords stay",
+                "PassGen no longer clears the clipboard, not after a while and not when you close it",
+            ),
+            entry(
+                ChangeKind::Improved,
+                "Years in passwords",
+                "Check now tells you that changing the year every year does not help",
+            ),
+        ],
         advanced: Vec::new(),
     }
 }

@@ -92,7 +92,6 @@ struct AppController {
     history: VecDeque<HistoryItem>,
     /// Why the current rules cannot produce a password.
     error: Option<GeneratorError>,
-    clip: clip::Clip,
     save_timer: Timer,
 }
 
@@ -106,7 +105,6 @@ impl AppController {
             current_timestamp: String::new(),
             history: VecDeque::new(),
             error: None,
-            clip: clip::Clip::new(0),
             save_timer: Timer::default(),
         }
     }
@@ -180,7 +178,7 @@ impl AppController {
             self.batch.iter().map(|b| b.pw.clone()).collect()
         };
         let values: Vec<&str> = items.iter().map(|p| p.value.as_str()).collect();
-        if !self.clip.copy(&values.join("\r\n")) {
+        if !clip::copy(&values.join("\r\n")) {
             return false;
         }
         for pw in items.iter().rev() {
@@ -590,7 +588,7 @@ fn wire_generator_callbacks(ui: &MainWindow, ctrl: &Shared) {
         let Some(pw) = state.batch.get(index).map(|b| b.pw.clone()) else {
             return;
         };
-        if state.clip.copy(&pw.value) {
+        if clip::copy(&pw.value) {
             sfx::play(sfx::Sound::Success);
             state.batch[index].copied = true;
             state.push_history(&pw, format_timestamp(), true);
@@ -598,7 +596,6 @@ fn wire_generator_callbacks(ui: &MainWindow, ctrl: &Shared) {
                 u.set_copied_main(false);
                 sync_bulk_ui(&u, &state);
                 sync_history_ui(&u, &state);
-                sync_clip_ui(&u, &mut state);
             }
         }
     });
@@ -640,7 +637,6 @@ fn wire_generator_callbacks(ui: &MainWindow, ctrl: &Shared) {
         let Some(u) = uw.upgrade() else { return };
         u.set_copied_main(true);
         sync_history_ui(&u, &state);
-        sync_clip_ui(&u, &mut state);
         let uw2 = uw.clone();
         reset.start(
             TimerMode::SingleShot,
@@ -652,37 +648,6 @@ fn wire_generator_callbacks(ui: &MainWindow, ctrl: &Shared) {
             },
         );
     });
-}
-
-fn sync_clip_ui(ui: &MainWindow, state: &mut AppController) {
-    let left = state.clip.tick();
-    ui.set_clip_left(i32::try_from(left).unwrap_or(0));
-    ui.set_clip_total(i32::try_from(state.clip.clear_after).unwrap_or(0));
-}
-
-/// Counts down to the clipboard clear and handles "Clear now".
-fn wire_clipboard(ui: &MainWindow, ctrl: &Shared) -> Timer {
-    let uw = ui.as_weak();
-    let c = Rc::clone(ctrl);
-    ui.on_clear_clipboard(move || {
-        let mut state = c.borrow_mut();
-        state.clip.clear_now();
-        sfx::play(sfx::Sound::Tap);
-        if let Some(u) = uw.upgrade() {
-            sync_clip_ui(&u, &mut state);
-        }
-    });
-    let uw = ui.as_weak();
-    let c = Rc::clone(ctrl);
-    let timer = Timer::default();
-    timer.start(TimerMode::Repeated, Duration::from_millis(500), move || {
-        if let Some(u) = uw.upgrade()
-            && u.get_clip_left() > 0
-        {
-            sync_clip_ui(&u, &mut c.borrow_mut());
-        }
-    });
-    timer
 }
 
 fn wire_history_callbacks(ui: &MainWindow, ctrl: &Shared, hist_reset_timer: &Rc<Timer>) {
@@ -697,7 +662,7 @@ fn wire_history_callbacks(ui: &MainWindow, ctrl: &Shared, hist_reset_timer: &Rc<
         let Some(val) = state.history.get(index).map(|h| h.value.clone()) else {
             return;
         };
-        if state.clip.copy(&val) {
+        if clip::copy(&val) {
             sfx::play(sfx::Sound::Success);
             for item in &mut state.history {
                 item.copied = false;
@@ -708,7 +673,6 @@ fn wire_history_callbacks(ui: &MainWindow, ctrl: &Shared, hist_reset_timer: &Rc<
             }
             if let Some(u) = uw.upgrade() {
                 sync_history_ui(&u, &state);
-                sync_clip_ui(&u, &mut state);
             }
             drop(state);
 
@@ -743,18 +707,15 @@ fn wire_history_callbacks(ui: &MainWindow, ctrl: &Shared, hist_reset_timer: &Rc<
 }
 
 /// Applies the saved preferences and persists every change to them.
-fn wire_prefs(ui: &MainWindow, ctrl: &Shared) {
+fn wire_prefs(ui: &MainWindow) {
     let prefs = storage::load_prefs();
     ui.global::<Fx>().set_on(prefs.effects);
     ui.set_sounds_on(prefs.sounds);
     ui.set_pinned(prefs.always_on_top);
     ui.set_capture_hidden(prefs.hide_from_capture);
-    ui.set_clip_secs(i32::try_from(prefs.clipboard_secs).unwrap_or(30));
     sfx::set_enabled(prefs.sounds);
-    ctrl.borrow_mut().clip.set_clear_after(prefs.clipboard_secs);
 
     let weak = ui.as_weak();
-    let c = Rc::clone(ctrl);
     ui.on_prefs_changed(move || {
         let Some(ui) = weak.upgrade() else { return };
         let prefs = storage::Prefs {
@@ -762,15 +723,11 @@ fn wire_prefs(ui: &MainWindow, ctrl: &Shared) {
             sounds: ui.get_sounds_on(),
             always_on_top: ui.get_pinned(),
             hide_from_capture: ui.get_capture_hidden(),
-            clipboard_secs: u32::try_from(ui.get_clip_secs()).unwrap_or(30),
         };
         sfx::set_enabled(prefs.sounds);
         sfx::play(sfx::Sound::Tap);
         #[cfg(windows)]
         win_app::set_hidden_from_capture(prefs.hide_from_capture);
-        let mut state = c.borrow_mut();
-        state.clip.set_clear_after(prefs.clipboard_secs);
-        sync_clip_ui(&ui, &mut state);
         storage::save_prefs(prefs);
     });
 }
@@ -832,6 +789,10 @@ fn wire_updates(ui: &MainWindow) -> Rc<Timer> {
     use std::sync::mpsc;
     use updater::{ReleaseInfo, UpdateEvent};
 
+    ui.on_open_discord(|| {
+        sfx::play(sfx::Sound::Tap);
+        win_app::open_url("https://discord.gg/AxVB3JEEbJ");
+    });
     set_changelog(ui, &updater::current_version_changelog());
     let (tx, rx) = mpsc::channel::<UpdateEvent>();
     spawn_update_check(tx.clone(), false);
@@ -976,10 +937,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     wire_titlebar_callbacks(&ui);
     wire_option_callbacks(&ui, &ctrl);
     wire_generator_callbacks(&ui, &ctrl);
-    let _clip_timer = wire_clipboard(&ui, &ctrl);
     wire_history_callbacks(&ui, &ctrl, &hist_reset_timer);
     wire_checker(&ui);
-    wire_prefs(&ui, &ctrl);
+    wire_prefs(&ui);
     #[cfg(windows)]
     let _update_timer = wire_updates(&ui);
 
@@ -1020,9 +980,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let result = ui.run();
-    let mut state = ctrl.borrow_mut();
-    state.clip.clear_now();
-    storage::save(&state.options);
+    storage::save(&ctrl.borrow().options);
     result?;
     Ok(())
 }

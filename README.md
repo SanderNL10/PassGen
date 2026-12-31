@@ -26,7 +26,7 @@ You shouldn't have to paste passwords into a random website or open a heavy pass
 
 - One portable file of about 9.5 MB. It opens without an installer or admin prompt.
 - No cloud, ads or telemetry. PassGen never sends your passwords anywhere and never writes them to disk. Only settings live in `%APPDATA%\Passgen\`. The only network traffic is the GitHub Releases update check at startup and the update itself when you ask for it. An update without a matching SHA-256 is not installed.
-- Copied passwords are kept out of Windows clipboard history and cloud sync, and cleared after 30 seconds (15, 60 or never in Settings).
+- Copied passwords stay on the clipboard until you copy something else, and are kept out of Windows clipboard history and cloud sync.
 - The Rust source is open to read. It uses Windows `ProcessPrng` (`getrandom`) and a sampler that makes every password your rules allow equally likely.
 
 ## Features
@@ -74,6 +74,10 @@ Requires Windows 10/11 (`x64`) and stable [Rust](https://rustup.rs/) (MSVC toolc
 ```bat
 build.bat
 ```
+
+## Community
+
+Join the **[Kite Software Discord](https://discord.gg/AxVB3JEEbJ)** for updates, help and feedback (also in **Settings**).
 
 ## License
 

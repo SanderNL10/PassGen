@@ -65,7 +65,6 @@ fn renders_every_tab() {
     ui.invoke_check_changed("Summer2024!".into());
     super::set_changelog(&ui, &crate::updater::current_version_changelog());
     ui.set_version_label(concat!("v", env!("CARGO_PKG_VERSION")).into());
-    ui.set_clip_left(22);
     ui.set_update_status("PassGen is up to date".into());
     ui.set_update_busy(false);
     ui.set_update_action_label("Check again".into());

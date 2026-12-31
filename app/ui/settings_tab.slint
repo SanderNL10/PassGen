@@ -1,12 +1,11 @@
 import { ScrollView } from "std-widgets.slint";
 import { ChangeRow, Fx, Theme } from "theme.slint";
-import { ActionBtn, OptionToggle, PresetBtn, Segment } from "widgets.slint";
+import { ActionBtn, OptionToggle } from "widgets.slint";
 
 export component SettingsTab inherits ScrollView {
     in-out property <bool> sounds-on;
     in-out property <bool> pinned;
     in-out property <bool> capture-hidden;
-    in-out property <int> clip-secs;
     in property <string> update-status;
     in property <string> update-action-label;
     in property <bool> update-can-install;
@@ -17,6 +16,7 @@ export component SettingsTab inherits ScrollView {
 
     callback prefs-changed();
     callback update-action();
+    callback open-discord();
 
     VerticalLayout {
         padding-left: 24px;
@@ -44,17 +44,6 @@ export component SettingsTab inherits ScrollView {
                 spacing: 8px;
             OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "Always on top"; on: root.pinned; clicked => { root.pinned = !root.pinned; root.prefs-changed(); } }
             OptionToggle { horizontal-stretch: 1; preferred-width: 0px; label: "Hide from screen capture"; on: root.capture-hidden; clicked => { root.capture-hidden = !root.capture-hidden; root.prefs-changed(); } }
-            }
-        }
-
-        HorizontalLayout {
-            alignment: space-between;
-            Text { text: "Clear copied passwords after"; font-size: 15px; font-weight: 500; color: Theme.text-primary; vertical-alignment: center; }
-            Segment {
-                PresetBtn { label: "15 s"; mono: false; active: root.clip-secs == 15; clicked => { root.clip-secs = 15; root.prefs-changed(); } }
-                PresetBtn { label: "30 s"; mono: false; active: root.clip-secs == 30; clicked => { root.clip-secs = 30; root.prefs-changed(); } }
-                PresetBtn { label: "60 s"; mono: false; active: root.clip-secs == 60; clicked => { root.clip-secs = 60; root.prefs-changed(); } }
-                PresetBtn { label: "Never"; mono: false; active: root.clip-secs == 0; clicked => { root.clip-secs = 0; root.prefs-changed(); } }
             }
         }
 
@@ -110,6 +99,22 @@ export component SettingsTab inherits ScrollView {
                 border-radius: 2px;
                 background: Theme.text-primary;
                 animate background { duration: Fx.fast; }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: space-between;
+
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Discord"; font-size: 15px; font-weight: 500; color: Theme.text-primary; }
+                Text { text: "Updates, help and feedback"; font-size: 14px; color: Theme.text-secondary; }
+            }
+
+            ActionBtn {
+                y: 6px;
+                label: "Join Discord";
+                clicked => { root.open-discord(); }
             }
         }
 
