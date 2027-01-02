@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         res.set_icon_with_id("assets/passgen.ico", "1");
         res.set("ProductName", "PassGen");
         res.set("FileDescription", "PassGen");
-        res.set("LegalCopyright", "Copyright (c) 2026 SanderNL10");
+        res.set("LegalCopyright", "Copyright (c) 2026 Kite Software");
         if let Err(err) = res.compile() {
             println!("cargo:warning=Failed to embed Windows icon resource: {err}");
         }
