@@ -10,7 +10,7 @@
     <a href="https://github.com/SanderNL10/PassGen/releases/latest"><img src="https://img.shields.io/github/v/release/SanderNL10/PassGen?style=flat-square&color=222222&label=Release" alt="Latest Release" /></a>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-222222?style=flat-square" alt="Windows 10/11 x64" />
     <img src="https://img.shields.io/badge/Rust%20%2B%20Slint-Native-222222?style=flat-square&logo=rust&logoColor=white" alt="Rust + Slint" />
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Non--Commercial-222222?style=flat-square" alt="Non-Commercial License" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-222222?style=flat-square" alt="MIT license" /></a>
   </p>
 
   <br />
@@ -66,7 +66,7 @@ The code is in [`app/src/generator.rs`](app/src/generator.rs):
 │   ├── ui/           # Slint UI (generator_tab, history_tab, check_tab, settings_tab)
 │   └── assets/       # Icon and trailer media
 ├── build.bat         # Runs fmt, clippy, the tests, and builds PassGen.exe in repo root
-└── LICENSE           # Source-Available Non-Commercial License
+└── LICENSE           # MIT license
 ```
 
 Requires Windows 10/11 (`x64`) and stable [Rust](https://rustup.rs/) (MSVC toolchain):
@@ -81,4 +81,4 @@ Join the **[Kite Software Discord](https://discord.gg/AxVB3JEEbJ)** for updates,
 
 ## License
 
-Copyright © 2026 SanderNL10. **Source-Available Non-Commercial License.** You may fork, modify, and share non-commercial builds with attribution. Commercial use, reselling, or paid redistribution requires written permission. See [LICENSE](LICENSE).
+Free and open source under the [MIT license](LICENSE).
